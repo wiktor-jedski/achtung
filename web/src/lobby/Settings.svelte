@@ -56,7 +56,6 @@
     <button class="quiet" type="button" onclick={close}><ArrowLeft size={17} /> Back to room</button>
     <h2>Match settings</h2>
   </header>
-  <p>{host ? 'Changing the settings clears player readiness.' : 'Only the host can change these settings.'}</p>
   <div class="layout">
     <fieldset disabled={!host || saving}>
       <legend>Match and arena</legend>
@@ -96,7 +95,7 @@
   header, footer { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
   h2 { margin: 0; letter-spacing: -.04em; font-size: 1.65rem; }
   p { color: var(--muted); font-size: .9rem; margin: .6rem 0 1.4rem; }
-  .layout { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2rem; }
+  .layout { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2rem; margin-top: 1.4rem; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: .8rem; font-size: 1.15rem; font-weight: 720; }
   .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; align-items: end; }

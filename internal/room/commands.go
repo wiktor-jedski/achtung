@@ -46,12 +46,7 @@ func (r *Room) Command(device uint32, cmd *wire.Command, now time.Time) error {
 		if p == nil || p.Device != device {
 			return errors.New("You can only steer your own players.")
 		}
-		if r.state.Phase == wire.Phase_LOBBY {
-			if cmd.Left && cmd.Right && !p.Ready {
-				p.Ready = true
-				r.revision++
-			}
-		} else if r.round != nil && !p.Pending && (!r.state.Paused || r.state.ResumeSeconds != 0) {
+		if r.round != nil && !p.Pending && (!r.state.Paused || r.state.ResumeSeconds != 0) {
 			c := r.controls[p.Id]
 			c.steer(cmd)
 			if !p.Alive {
@@ -60,14 +55,6 @@ func (r *Room) Command(device uint32, cmd *wire.Command, now time.Time) error {
 		}
 		r.activity()
 		return nil
-	case wire.Action_ROLE:
-		if r.ownsPlayers(device) {
-			return errors.New("Remove your players before changing role.")
-		}
-		if err := r.checkMode(cmd.Mode, device); err != nil {
-			return err
-		}
-		d.Mode = cmd.Mode
 	case wire.Action_ADD, wire.Action_EDIT:
 		if err := r.setup(d, cmd); err != nil {
 			return err
@@ -114,16 +101,13 @@ func (r *Room) manage(cmd *wire.Command) error {
 			return err
 		}
 		s.Settings = proto.CloneOf(cmd.Settings)
-		for _, p := range s.Players {
-			p.Ready = false
-		}
 	case wire.Action_START:
 		if s.Phase != wire.Phase_LOBBY || r.connectedPlayers() < 2 {
 			return errors.New("Start in the lobby with at least two connected players.")
 		}
 		for _, p := range s.Players {
-			if !p.Ready {
-				return errors.New("All players must confirm readiness.")
+			if !r.sessions[p.Device].controlsComplete(p) {
+				return errors.New("Bind both keys for every keyboard player.")
 			}
 		}
 		r.startRound()
@@ -141,7 +125,7 @@ func (r *Room) manage(cmd *wire.Command) error {
 		r.resumeAt = time.Time{}
 		r.clearControls(0)
 		for _, p := range s.Players {
-			p.Score, p.Ready = 0, false
+			p.Score, p.Pending = 0, false
 		}
 	case wire.Action_PAUSE:
 		if s.Paused || (r.round == nil && s.Phase != wire.Phase_WAITING) {
@@ -170,7 +154,7 @@ func (r *Room) manage(cmd *wire.Command) error {
 }
 
 func validKey(key string) bool {
-	if key == "" || len(key) > 32 || key == "Escape" || key == "Unidentified" {
+	if len(key) > 32 || key == "Escape" || key == "Unidentified" {
 		return false
 	}
 	for _, c := range key {
@@ -190,13 +174,27 @@ func (r *Room) nameTaken(name string, except *wire.Player) bool {
 	return false
 }
 
-// Validate the full identity and both bindings before consuming a slot.
+// Merge the patch before validating it. Commit only after all checks pass.
 func (r *Room) setup(d *session, cmd *wire.Command) error {
+	name, color := cmd.Name, cmd.Color
+	left, right := cmd.LeftKey, cmd.RightKey
 	var slot *wire.Player
 	if cmd.Action == wire.Action_EDIT {
 		slot = r.player(cmd.Player)
-		if r.state.Phase != wire.Phase_LOBBY || slot == nil || slot.Device != d.Id {
-			return errors.New("Edit your own players in the lobby.")
+		if slot == nil || slot.Device != d.Id || (r.state.Phase != wire.Phase_LOBBY && !slot.Pending) {
+			return errors.New("Edit only your own lobby or pending players.")
+		}
+		if name == "" {
+			name = slot.Name
+		}
+		if color == 0 {
+			color = slot.Color
+		}
+		if left == "" {
+			left = slot.LeftKey
+		}
+		if right == "" {
+			right = slot.RightKey
 		}
 	} else {
 		if cmd.Player != 0 || d.Mode == wire.Mode_SPECTATOR || len(r.state.Players) >= maxPlayers {
@@ -206,7 +204,6 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 			return errors.New("This device already has a player.")
 		}
 	}
-	name := strings.TrimSpace(cmd.Name)
 	if name == "" {
 		for n := 1; ; n++ {
 			name = fmt.Sprintf("Player %d", n)
@@ -214,14 +211,17 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 				break
 			}
 		}
-	} else if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 16 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return errors.New("Use a name with 1 to 16 characters.")
-	} else if r.nameTaken(name, slot) {
-		return errors.New("That name is already in use.")
+	} else {
+		name = strings.TrimSpace(name)
+		if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 16 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			return errors.New("Use a name with 1 to 16 characters.")
+		}
+		if r.nameTaken(name, slot) {
+			return errors.New("That name is already in use.")
+		}
 	}
-	left, right := cmd.LeftKey, cmd.RightKey
 	if d.Mode == wire.Mode_KEYBOARD {
-		if !validKey(left) || !validKey(right) || left == right {
+		if !validKey(left) || !validKey(right) || left != "" && left == right {
 			return errors.New("Bind two different keys. Escape is reserved for the menu.")
 		}
 	} else if left != "" || right != "" {
@@ -233,11 +233,10 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 			continue
 		}
 		taken[p.Color] = true
-		if d.Mode == wire.Mode_KEYBOARD && p.Device == d.Id && (left == p.LeftKey || left == p.RightKey || right == p.LeftKey || right == p.RightKey) {
+		if p.Device == d.Id && (keyUsed(left, p) || keyUsed(right, p)) {
 			return errors.New("That key is already in use on this keyboard.")
 		}
 	}
-	color := cmd.Color
 	if color == 0 {
 		for color = 1; taken[color]; color++ {
 		}
@@ -247,11 +246,14 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 	}
 	if slot == nil {
 		r.nextPlayer++
-		slot = &wire.Player{Id: r.nextPlayer, Device: d.Id, Pending: r.round != nil}
+		slot = &wire.Player{Id: r.nextPlayer, Device: d.Id, Pending: r.round != nil || r.state.Phase == wire.Phase_WAITING}
 		r.controls[slot.Id] = &control{}
 		r.state.Players = append(r.state.Players, slot)
 	}
 	slot.Name, slot.Color, slot.LeftKey, slot.RightKey = name, color, left, right
-	slot.Ready = false
 	return nil
+}
+
+func keyUsed(key string, p *wire.Player) bool {
+	return key != "" && (key == p.LeftKey || key == p.RightKey)
 }

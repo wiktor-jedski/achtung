@@ -1,4 +1,4 @@
-# Achtung, der Klon
+# Achtung, der Klon! — Glossary
 
 Players steer snakes in a shared arena. The last survivor wins the round.
 
@@ -8,7 +8,7 @@ Players steer snakes in a shared arena. The last survivor wins the round.
 
 _Avoid_: Match, lobby
 
-**Device**: A participant's screen, controller, or combination of both.
+**Device**: A computer, phone or tablet used to play or watch a match.
 
 _Avoid_: Player
 

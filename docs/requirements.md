@@ -1,4 +1,4 @@
-# Achtung, der Klon requirements
+# Achtung, der Klon! — Requirements
 
 Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
@@ -20,7 +20,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: code, link and QR admit guests to the same room. |
 
-- No password or directory. Use a unique random code from `[A-HJ-NP-Z2-9]{6}`.
+- No password or directory. Use a unique random code from `[a-hj-np-z2-9]{6}`.
+- Accept either case. Show lowercase codes in the room, links and QR codes.
 - The link and QR code use `https://achtung.jedski.pl/r/{code}`.
 
 ## REQ-002 — Room capacity
@@ -36,10 +37,11 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Role | Limit |
 | --- | --- |
 | Players | 8 per room, including up to 8 on one keyboard |
-| Touch players | 1 per phone or tablet, with or without the arena |
+| Touch players | 1 per phone or tablet |
 | Spectator devices | 8, including a display-only host |
 | Rooms | 5 at once per server |
 
+- Default to Keyboard on computers and Touch on phones. Offer Watch at entry.
 - Elimination does not turn a player device into a spectator device.
 
 ## REQ-003 — Player identity
@@ -52,8 +54,11 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: reject duplicate names and colors across devices. |
 
+- Start with no players. Select **+** to add a player before assigning keys.
 - Use 1–16 characters. Ignore case for uniqueness. Default to Player N.
-- Assign a free color. Allow changes in the lobby. Keep it through the match.
+- Save the name on Enter or when the field loses focus.
+- Assign a free color. Save a selection immediately. Keep it through play.
+- Select **×** to remove a player.
 
 ## REQ-004 — Host control
 
@@ -77,11 +82,11 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | --- | --- |
 | Type | Behavior |
 | Status | Active |
-| Verification | E2E: block an early start, then admit a ready roster. |
+| Verification | E2E: block missing keys; no confirmation on rematch. |
 
 - Require a host start and at least two connected players.
-- Each player confirms with both controls. Spectators do not confirm.
-- A settings change clears readiness. A rematch needs fresh confirmation.
+- All keyboard players need both keys. Touch players need no setup.
+- No confirmation is needed, even after settings changes or for a rematch.
 
 ## REQ-006 — Next-round entry
 
@@ -96,7 +101,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Condition | Result |
 | --- | --- |
 | Setup completed during play | Spectate until next round; enter at zero |
-| Late arrival | No separate readiness check |
+| Incomplete controls | Do not count the player or enter them in a round |
 | Fewer than 2 connected players | Finish and score, then wait |
 | Second player connects | Resume automatically; keep scores |
 
@@ -157,20 +162,22 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: rebind one pair without changing another player’s keys. |
 
-- Register left, then right. Reject reused keys. Reserve Escape for the menu.
+- Start key capture on addition. Register left, then right.
+- Select a key field to change it. Mark missing or conflicting keys.
+- Reject reused keys on the same device. Escape cancels capture.
 - Accept letters, numbers, arrows, modifiers and punctuation across layouts.
 
 ## REQ-011 — Touch controls
 
-**Statement:** The app shall provide landscape steering in both mobile modes.
+**Statement:** The app shall provide landscape steering on phones and tablets.
 
 | Attribute | Value |
 | --- | --- |
 | Type | Behavior |
 | Status | Active |
-| Verification | Touch: hold, slide, dual touch and release in both modes. |
+| Verification | Touch: hold, slide, dual touch and release beside the arena. |
 
-- Use the side areas beside the arena or the full halves without an arena.
+- Use the side areas beside the arena.
 - Highlight held zones in the player color. Block scroll, zoom and selection.
 - Prompt for rotation in portrait. Keep setup usable in either orientation.
 
@@ -458,7 +465,9 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | Browser: local assets and notices only; no audio. |
 
-- Use the title Achtung, der Klon. Create original SVG artwork and symbols.
+- Use the title **Achtung, der Klon!** Create original SVG art and symbols.
+- Offer **How to play** on the home screen and in the lobby.
+- Show the Self, Others and All colors and a short label for each pickup icon.
 - Only Lucide UI icons and unmodified Inter fonts are third-party artwork.
 - Serve their notices, including Feather, at `/licenses`. Generate QR locally.
 
@@ -470,11 +479,11 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | --- | --- |
 | Type | Quality (Compatibility) |
 | Status | Active |
-| Verification | E2E: both finish a match; a phone can steer without WebGL 2. |
+| Verification | E2E: both finish a match. Report missing WebGL 2 at entry. |
 
 - Use feature detection, not browser names. Other engines are best effort.
 - Require modules, binary WebSockets, Pointer Events and sessionStorage.
-- Only arena views need WebGL 2. Name any missing required capability.
+- Require WebGL 2 on every device. Name any missing required capability.
 
 ## REQ-030 — Game authority
 
@@ -502,7 +511,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - Send steering changes immediately. Extrapolate remote heads for at most 50 ms.
 - Ease small corrections and snap large ones. Confirm trails and deaths first.
-- Target p95 below 25 ms locally and below 75 ms from phone to display.
+- Target p95 below 25 ms locally and below 75 ms on another device.
 - The latter assumes stable VPS round trips below 30 ms on both devices.
 
 ## REQ-032 — State delivery
@@ -517,7 +526,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - Send full state on join or recovery. Send only new segments for trail updates.
 - Replace stale queued updates with a snapshot. Disconnect if recovery fails.
-- Keep controller-only devices free of arena updates.
+- Send arena updates to all devices, including phones and spectators.
 
 ## REQ-033 — Traffic controls
 

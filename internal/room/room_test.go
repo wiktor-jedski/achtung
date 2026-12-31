@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const code = "A2BC34"
+const code = "a2bc34"
 
 type table struct {
 	*room.Room
@@ -71,46 +71,39 @@ func (g *table) steer(device, player uint32, left, right bool) {
 	g.t.Helper()
 	g.send(device, &wire.Command{Action: wire.Action_STEER, Player: player, Left: left, Right: right})
 }
-func (g *table) ready() {
-	g.t.Helper()
-	for _, p := range g.State().Players {
-		g.steer(p.Device, p.Id, true, true)
-		g.steer(p.Device, p.Id, false, false)
-	}
-}
 
-func TestSetupAndSettingsRequireOwnerAndFreshConfirmation(t *testing.T) {
+func TestOwnersSetUpPlayersAndHostStartsWithNewSettings(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
 	host := g.admit(wire.Mode_SPECTATOR).Device
 	keyboard := g.admit(wire.Mode_KEYBOARD).Device
-	phone := g.admit(wire.Mode_CONTROLLER).Device
-	add := &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyQ", RightKey: "KeyW"}
-	g.reject(host, add)
-	g.send(keyboard, add)
+	touch := g.admit(wire.Mode_TOUCH)
+	phone := touch.Device
+	g.reject(host, &wire.Command{Action: wire.Action_ADD})
+	g.act(keyboard, wire.Action_ADD)
 	first := g.State().Players[0]
-	if first.Name != "Player 1" || first.Color == 0 {
-		t.Fatal("missing automatic identity")
+	if first.Name != "Player 1" || first.Color == 0 || first.LeftKey != "" || first.RightKey != "" {
+		t.Fatal("expected an automatic identity with unassigned keys")
 	}
-	g.reject(keyboard, &wire.Command{Action: wire.Action_ROLE, Mode: wire.Mode_TOUCH})
 	g.reject(phone, &wire.Command{Action: wire.Action_ADD, Name: "pLaYeR 1"})
 	g.reject(phone, &wire.Command{Action: wire.Action_ADD, Color: first.Color})
 	g.send(phone, &wire.Command{Action: wire.Action_ADD, Name: "Fly"})
 	g.reject(phone, &wire.Command{Action: wire.Action_ADD})
 	g.reject(phone, &wire.Command{Action: wire.Action_STEER, Player: first.Id, Left: true, Right: true})
 	g.reject(phone, &wire.Command{Action: wire.Action_REMOVE, Player: first.Id})
-	g.reject(host, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: "New", LeftKey: "KeyQ", RightKey: "KeyW"})
-	g.steer(keyboard, first.Id, true, false)
-	g.steer(keyboard, first.Id, false, true)
-	if g.State().Players[0].Ready {
-		t.Fatal("separate presses counted as a chord")
+	g.reject(host, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: "New"})
+	g.reject(phone, &wire.Command{Action: wire.Action_EDIT, Player: g.State().Players[1].Id, LeftKey: "KeyA"})
+	before := proto.Clone(g.State())
+	g.steer(keyboard, first.Id, true, true)
+	if !proto.Equal(before, g.State()) {
+		t.Fatal("steering changed the lobby roster")
 	}
 	g.reject(host, &wire.Command{Action: wire.Action_START})
-	g.ready()
-	for _, p := range g.State().Players {
-		if !p.Ready {
-			t.Fatal("key release cleared readiness")
-		}
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, LeftKey: "KeyQ", RightKey: "KeyW"})
+	g.Disconnect(phone, g.now)
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	if _, err := g.recover(touch); err != nil {
+		t.Fatal(err)
 	}
 	settings := rules.Defaults()
 	configure := &wire.Command{Action: wire.Action_CONFIGURE, Settings: settings}
@@ -123,18 +116,34 @@ func TestSetupAndSettingsRequireOwnerAndFreshConfirmation(t *testing.T) {
 	if g.State().Settings.Values["turn"] != 360 {
 		t.Fatal("settings changed without approval")
 	}
-	for _, p := range g.State().Players {
-		if p.Ready {
-			t.Fatal("settings retained stale readiness")
-		}
-	}
-	g.reject(host, &wire.Command{Action: wire.Action_START})
-	g.ready()
 	g.reject(keyboard, &wire.Command{Action: wire.Action_START})
 	g.act(host, wire.Action_START)
 	g.reject(host, configure)
 	if g.State().Phase != wire.Phase_WARMUP || len(g.Frame(true).Snakes) != 2 {
-		t.Fatal("confirmed roster did not start")
+		t.Fatal("complete roster did not start with the new settings")
+	}
+}
+
+func TestStartRequiresEverySlotToHaveControls(t *testing.T) {
+	t.Parallel()
+	g := newTable(t)
+	host := g.admit(wire.Mode_KEYBOARD).Device
+	remote := g.admit(wire.Mode_KEYBOARD).Device
+	g.send(host, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyS"})
+	g.send(host, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyQ", RightKey: "KeyW"})
+	g.act(host, wire.Action_ADD)
+	local := g.State().Players[2].Id
+	g.send(host, &wire.Command{Action: wire.Action_EDIT, Player: local, RightKey: "Comma"})
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	g.send(host, &wire.Command{Action: wire.Action_EDIT, Player: local, LeftKey: "Period"})
+	g.send(remote, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA"})
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	g.Disconnect(remote, g.now)
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	g.move(30 * time.Second)
+	g.act(host, wire.Action_START)
+	if len(g.Frame(true).Snakes) != 3 {
+		t.Fatal("complete local players did not all enter")
 	}
 }
 
@@ -199,7 +208,6 @@ func TestExplicitDepartureEliminatesAllLocalEntrants(t *testing.T) {
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyS"})
 	g.send(phone.Device, &wire.Command{Action: wire.Action_ADD})
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "Comma", RightKey: "Period"})
-	g.ready()
 	g.act(keyboard.Device, wire.Action_START)
 	remaining := g.State().Players[1].Id
 	g.ticks(3 * game.Hz)
@@ -220,7 +228,6 @@ func TestLastDeviceDepartureCannotAwardAPointBetweenSlots(t *testing.T) {
 	keyboard := g.admit(wire.Mode_KEYBOARD)
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyS"})
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "Comma", RightKey: "Period"})
-	g.ready()
 	g.act(host.Device, wire.Action_START)
 	g.act(keyboard.Device, wire.Action_LEAVE)
 	g.Step()
@@ -271,6 +278,9 @@ func TestDeviceLimitsAndSessionRevocation(t *testing.T) {
 		t.Fatal("creator assigned a room code")
 	}
 	host := g.admit(wire.Mode_SPECTATOR)
+	if _, err := g.Admit(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: wire.Mode(3)}, g.now); err == nil {
+		t.Fatal("admitted an unknown device type")
+	}
 	for range 7 {
 		g.admit(wire.Mode_SPECTATOR)
 	}
@@ -278,13 +288,11 @@ func TestDeviceLimitsAndSessionRevocation(t *testing.T) {
 	for range 7 {
 		g.admit(wire.Mode_KEYBOARD)
 	}
-	for _, mode := range []wire.Mode{wire.Mode_SPECTATOR, wire.Mode_CONTROLLER} {
+	for _, mode := range []wire.Mode{wire.Mode_SPECTATOR, wire.Mode_TOUCH} {
 		if _, err := g.Admit(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: mode}, g.now); err == nil {
 			t.Fatalf("admitted excess %s", mode)
 		}
 	}
-	g.reject(host.Device, &wire.Command{Action: wire.Action_ROLE, Mode: wire.Mode_KEYBOARD})
-	g.send(phone.Device, &wire.Command{Action: wire.Action_ROLE, Mode: wire.Mode_CONTROLLER})
 	g.send(phone.Device, &wire.Command{Action: wire.Action_ADD})
 	g.send(host.Device, &wire.Command{Action: wire.Action_REMOVE, Device: phone.Device})
 	if len(g.State().Players) != 0 {
@@ -316,7 +324,7 @@ func TestHostReservationMigrationAndTransfer(t *testing.T) {
 	g.move(time.Second)
 	first := g.admit(wire.Mode_TOUCH)
 	g.move(time.Second)
-	second := g.admit(wire.Mode_CONTROLLER)
+	second := g.admit(wire.Mode_TOUCH)
 	for _, d := range []*wire.Welcome{first, second} {
 		g.send(d.Device, &wire.Command{Action: wire.Action_ADD})
 	}
@@ -367,6 +375,30 @@ func TestKeyboardBindingsAreLocalAndIndependent(t *testing.T) {
 	if first.LeftKey != "KeyA" || first.RightKey != "KeyD" || other.RightKey != "Semicolon" || other.LeftKey != "ShiftLeft" {
 		t.Fatal("rebinding changed the wrong keys")
 	}
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: "New", RightKey: "KeyA"})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Color: 5, LeftKey: "Semicolon"})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, LeftKey: "Escape"})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, RightKey: "Unidentified"})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: "New", Color: other.Color})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: other.Name, Color: 5})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: " ", LeftKey: "KeyQ"})
+	g.reject(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Color: 9, RightKey: "KeyQ"})
+	patch := &wire.Command{Action: wire.Action_EDIT, Player: first.Id, LeftKey: "KeyQ"}
+	g.send(a, patch)
+	if patch.Name != "" || patch.Color != 0 || patch.RightKey != "" {
+		t.Fatal("edit filled in omitted command fields")
+	}
+	g.send(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, RightKey: "KeyW"})
+	first = g.State().Players[0]
+	if first.Name != "Fly" || first.Color != 7 || first.LeftKey != "KeyQ" || first.RightKey != "KeyW" {
+		t.Fatal("single-key edits replaced other fields")
+	}
+	g.send(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Name: " Sky "})
+	g.send(a, &wire.Command{Action: wire.Action_EDIT, Player: first.Id, Color: 5})
+	first = g.State().Players[0]
+	if first.Name != "Sky" || first.Color != 5 || first.LeftKey != "KeyQ" || first.RightKey != "KeyW" {
+		t.Fatal("identity edits changed the controls or each other")
+	}
 	for i := range 5 {
 		g.send(a, &wire.Command{Action: wire.Action_ADD, LeftKey: fmt.Sprintf("Digit%d", i), RightKey: fmt.Sprintf("Numpad%d", i)})
 	}
@@ -383,7 +415,7 @@ func playing(t *testing.T, target, lead float64) (*table, *wire.Welcome, *wire.W
 	t.Helper()
 	g := newTable(t)
 	host := g.admit(wire.Mode_SPECTATOR)
-	a, b := g.admit(wire.Mode_TOUCH), g.admit(wire.Mode_CONTROLLER)
+	a, b := g.admit(wire.Mode_TOUCH), g.admit(wire.Mode_TOUCH)
 	settings := rules.Defaults()
 	settings.Pickups = false
 	settings.Values["target"], settings.Values["lead"] = target, lead
@@ -392,7 +424,6 @@ func playing(t *testing.T, target, lead float64) (*table, *wire.Welcome, *wire.W
 	for _, w := range []*wire.Welcome{a, b} {
 		g.send(w.Device, &wire.Command{Action: wire.Action_ADD})
 	}
-	g.ready()
 	g.act(host.Device, wire.Action_START)
 	return g, a, b
 }
@@ -549,6 +580,65 @@ func TestLateEntryAndEligibilityAcrossRounds(t *testing.T) {
 	}
 }
 
+func TestIncompleteLatePlayerWaitsWhileOtherPlayersContinue(t *testing.T) {
+	t.Parallel()
+	g, a, _ := playing(t, 10, 1)
+	g.ticks(game.Hz)
+	keyboard := g.admit(wire.Mode_KEYBOARD).Device
+	g.act(keyboard, wire.Action_ADD)
+	late := g.State().Players[2]
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: late.Id, LeftKey: "KeyA"})
+	g.reject(a.Device, &wire.Command{Action: wire.Action_EDIT, Player: g.State().Players[0].Id, Name: "New"})
+	g.result()
+	g.ticks(3 * game.Hz)
+	if g.State().Round != 2 || !late.Pending || late.Alive || len(g.Frame(true).Snakes) != 2 {
+		t.Fatal("an incomplete player entered or blocked the next round")
+	}
+	g.act(g.State().Host, wire.Action_RESTART)
+	if !late.Pending || len(g.Frame(true).Snakes) != 2 {
+		t.Fatal("restart admitted an incomplete player")
+	}
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: late.Id, RightKey: "KeyD"})
+	if !late.Pending || late.Alive || len(g.Frame(true).Snakes) != 2 {
+		t.Fatal("completing setup changed the current round")
+	}
+	g.result()
+	g.ticks(3 * game.Hz)
+	if late.Pending || !late.Alive || late.Score != 0 || len(g.Frame(true).Snakes) != 3 {
+		t.Fatal("completed player missed the next round")
+	}
+	g.reject(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: late.Id, LeftKey: "KeyQ"})
+}
+
+func TestWaitingNeedsTwoConnectedPlayersWithControls(t *testing.T) {
+	t.Parallel()
+	g, a, _ := playing(t, 10, 1)
+	keyboard := g.admit(wire.Mode_KEYBOARD).Device
+	g.act(keyboard, wire.Action_ADD)
+	late := g.State().Players[2]
+	g.Disconnect(a.Device, g.now)
+	g.result()
+	g.ticks(3 * game.Hz)
+	if g.State().Phase != wire.Phase_WAITING || !late.Pending {
+		t.Fatal("an incomplete slot counted toward continuation")
+	}
+	g.reject(g.State().Host, &wire.Command{Action: wire.Action_RESTART})
+	g.act(keyboard, wire.Action_ADD)
+	other := g.State().Players[3]
+	if late.Name == other.Name || late.Color == other.Color || other.Color == 0 {
+		t.Fatal("empty slots did not reserve distinct identities")
+	}
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: late.Id, RightKey: "KeyD"})
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: other.Id, LeftKey: "KeyQ"})
+	if g.Running() || !other.Pending {
+		t.Fatal("partial key assignments ended the wait")
+	}
+	g.send(keyboard, &wire.Command{Action: wire.Action_EDIT, Player: other.Id, RightKey: "KeyW"})
+	if !g.Running() || g.State().Round != 2 || len(g.Frame(true).Snakes) != 3 || !other.Alive || late.Alive || !late.Pending {
+		t.Fatal("waiting did not admit exactly the complete and reserved players")
+	}
+}
+
 func TestWaitingRestartsAutomaticallyWithScores(t *testing.T) {
 	t.Parallel()
 	g, a, _ := playing(t, 1, 2)
@@ -571,15 +661,13 @@ func TestWaitingRestartsAutomaticallyWithScores(t *testing.T) {
 	}
 	g.act(host, wire.Action_RESET)
 	for _, p := range g.State().Players {
-		if p.Score != 0 || p.Ready || p.Alive {
+		if p.Score != 0 || p.Pending || p.Alive {
 			t.Fatal("match reset kept stale player state")
 		}
 	}
-	g.reject(host, &wire.Command{Action: wire.Action_START})
-	g.ready()
 	g.act(host, wire.Action_START)
 	if g.State().Round != 1 || !g.Running() {
-		t.Fatal("confirmed rematch did not start")
+		t.Fatal("rematch did not start with the same players")
 	}
 }
 
@@ -605,7 +693,7 @@ func TestIdleDeadlines(t *testing.T) {
 					return
 				}
 				g.move(14 * time.Minute)
-				g.send(w.Device, &wire.Command{Action: wire.Action_ROLE, Mode: wire.Mode_TOUCH})
+				g.send(w.Device, &wire.Command{Action: wire.Action_CONFIGURE, Settings: rules.Defaults()})
 				if g.State().IdleSeconds != 0 {
 					t.Fatal("deliberate action did not clear warning")
 				}

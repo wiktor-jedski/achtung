@@ -9,7 +9,6 @@ export class Arena {
 
   mount(canvas: HTMLCanvasElement): void {
     this.unmount();
-    if (this.model.controller) return;
     this.renderer = new Renderer(canvas);
     this.draw();
   }
@@ -33,7 +32,6 @@ export class Arena {
 
   update(room: RoomState, device: number): void {
     this.model.updateRoom(room, device);
-    if (this.model.controller && this.renderer) this.unmount();
   }
 
   frame(frame: Frame): void {

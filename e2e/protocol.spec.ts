@@ -32,13 +32,15 @@ test('a TypeScript guest exchanges room settings and rejects conflicting identit
   const guest = await connect(origin);
   try {
     const { room, welcome } = await host.command({ action: Action.CREATE, mode: Mode.KEYBOARD });
-    expect(room?.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(room?.code).toMatch(/^[a-hj-np-z2-9]{6}$/);
+    expect(room?.players).toEqual([]);
     expect(welcome?.device).toBe(room?.host);
     expect(room?.settings?.values.turn).toBe(180);
     const name = 'Zoë';
-    const player = { action: Action.ADD, name, color: 3, leftKey: 'KeyA', rightKey: 'KeyD' };
+    const player = { action: Action.ADD, name, color: 3 };
     expect((await host.command(player)).error).toBe('');
-    const admission = await guest.command({ action: Action.JOIN, code: room!.code, mode: Mode.TOUCH });
+    const admission = await guest.command({ action: Action.JOIN, code: room!.code.toUpperCase(), mode: Mode.TOUCH });
+    expect(admission.room?.code).toBe(room?.code);
     expect(admission.room?.players[0]).toMatchObject({ name, color: 3, device: room?.host });
     expect((await guest.command({ action: Action.ADD, name: 'ZOË', color: 1 })).error).not.toBe('');
     expect((await guest.command({ action: Action.ADD, name: 'Ben', color: 3 })).error).not.toBe('');
@@ -46,7 +48,12 @@ test('a TypeScript guest exchanges room settings and rejects conflicting identit
     expect((await guest.command({ action: Action.STEER, player: admission.room!.players[0].id, left: true })).error).not.toBe('');
     const state = await host.command({ action: Action.SYNC });
     expect(state.room?.players.map(p => p.name)).toEqual([name, 'Ben']);
-    expect(state.room?.players.every(p => !p.ready)).toBe(true);
+    const edit = { action: Action.EDIT, player: state.room!.players[0].id };
+    expect((await host.command({ action: Action.START })).error).not.toBe('');
+    expect((await host.command({ ...edit, leftKey: 'KeyA' })).error).toBe('');
+    expect((await host.command({ action: Action.START })).error).not.toBe('');
+    expect((await host.command({ ...edit, rightKey: 'KeyD' })).error).toBe('');
+    expect((await host.command({ action: Action.START })).error).toBe('');
   } finally { guest.close(); host.close(); }
 });
 

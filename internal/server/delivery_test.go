@@ -69,9 +69,6 @@ func TestStalledViewerRecoversWithoutStoppingOtherDevices(t *testing.T) {
 	for _, keys := range [][2]string{{"KeyA", "KeyD"}, {"KeyJ", "KeyL"}} {
 		fast.accept(&wire.Command{Action: wire.Action_ADD, LeftKey: keys[0], RightKey: keys[1]})
 	}
-	for _, p := range fast.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Players {
-		fast.send(&wire.Command{Action: wire.Action_STEER, Player: p.Id, Left: true, Right: true})
-	}
 	fast.accept(&wire.Command{Action: wire.Action_START})
 	slow.until(func(e *wire.Event) bool { return e.Frame != nil })
 	netw.stall.Store(true)

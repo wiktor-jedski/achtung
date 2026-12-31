@@ -1,4 +1,4 @@
-import { Mode } from '../wire/arena_pb';
+import { Mode, type Player, type RoomState } from '../wire/arena_pb';
 
 export function modeLabel(mode: Mode): string {
   switch (mode) {
@@ -6,8 +6,6 @@ export function modeLabel(mode: Mode): string {
       return 'Keyboard';
     case Mode.TOUCH:
       return 'Touch';
-    case Mode.CONTROLLER:
-      return 'Controller';
     default:
       return 'Spectator';
   }
@@ -55,10 +53,8 @@ export function readableKey(code: string): string {
   return code;
 }
 
-export function nextDefaultName(players: { name: string }[]): string {
-  const used = new Set(players.map((p) => p.name.trim().toLowerCase()));
-  let n = 1;
-  while (used.has(`player ${n}`)) n += 1;
-  return `Player ${n}`;
+export function needsKeys(player: Player, room: RoomState): boolean {
+  return (!player.leftKey || !player.rightKey) &&
+    room.devices.some(d => d.id === player.device && d.mode === Mode.KEYBOARD);
 }
 

@@ -3,7 +3,7 @@ import { Effect, type Pickup } from '../wire/arena_pb';
 import type { Shapes } from './geometry';
 
 // Stroke coordinates are relative to the center of the pickup.
-const symbols: Partial<Record<Effect, number[][]>> = {
+export const glyphs: Partial<Record<Effect, readonly (readonly number[])[]>> = {
   [Effect.LARGER]: [[-5, 0, 5, 0], [0, -5, 0, 5]],
   [Effect.SMALLER]: [[-5, 0, 5, 0]],
   [Effect.REVERSE]: [
@@ -34,7 +34,7 @@ const digits = [
   [-2, 10, 0, 10, 2, 8, 3, 5, 3, 2, 2, 0.5, 0, 0, -2, 0.5, -3, 2, -3, 4, -2, 5.5, 0, 6, 3, 5],
 ];
 
-function stroke(batch: Shapes, path: number[], x: number, y: number, unit: number, radius: number, color: number) {
+function stroke(batch: Shapes, path: readonly number[], x: number, y: number, unit: number, radius: number, color: number) {
   for (let i = 2; i < path.length; i += 2) {
     batch.line(x + path[i - 2] * unit, y + path[i - 1] * unit,
       x + path[i] * unit, y + path[i + 1] * unit, radius, color);
@@ -46,7 +46,7 @@ export function pickup(batch: Shapes, item: Pickup, pixel: number) {
   const edge = Math.min(radius * 0.18, Math.max(radius * 0.085, pixel));
   batch.disk(x, y, radius, 0);
   batch.disk(x, y, radius - edge, colors.length + item.target);
-  const paths = symbols[item.effect]!;
+  const paths = glyphs[item.effect]!;
   for (let i = 0; i < paths.length; i++) {
     stroke(batch, paths[i], x, y, radius / 11, radius * 0.103, 0);
   }

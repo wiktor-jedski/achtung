@@ -43,11 +43,31 @@ test('all player text and pickup symbols meet their contrast targets on the rend
   }
 });
 
-test('cold entry fits the transfer budget and serves artwork notices locally', async ({ page, origin }) => {
+test('cold entry shows the pickup guide, fits the transfer budget and serves notices locally', async ({ page, origin }) => {
   const external: string[] = [];
   page.on('request', request => { if (!request.url().startsWith(origin + '/')) external.push(request.url()); });
   await page.goto(origin, { waitUntil: 'networkidle' });
-  await expect(page.getByRole('heading', { name: 'Achtung, der Klon' })).toBeVisible();
+  await expect(page).toHaveTitle('Achtung, der Klon!');
+  await expect(page.getByRole('heading', { name: 'Achtung, der Klon!', exact: true })).toBeVisible();
+  const help = page.getByRole('dialog', { name: 'How to play' });
+  await expect(help).toBeHidden();
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(help).toBeVisible();
+  const legend = help.getByRole('list', { name: 'Pickup targets' });
+  for (const label of ['Self', 'Others', 'All']) await expect(legend.getByText(label, { exact: true })).toBeVisible();
+  const pickups = help.getByRole('list', { name: 'Pickup effects' });
+  const effects = [
+    'Grow larger', 'Grow smaller', 'Reverse controls', 'Become invulnerable',
+    'Open borders', 'Speed up', 'Slow down', 'Leave more gaps', 'Clear all trails',
+  ];
+  for (const label of effects) {
+    const item = pickups.getByRole('listitem').filter({ hasText: label });
+    await expect(item).toHaveText(label);
+    await expect(item.locator('svg')).toBeVisible();
+  }
+  await help.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(help).toBeHidden();
+  await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused();
   const transfer = await page.evaluate(() => {
     const resources = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')] as PerformanceResourceTiming[];
     return {

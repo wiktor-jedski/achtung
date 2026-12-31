@@ -18,7 +18,7 @@ import (
 
 const (
 	roomLimit = 5
-	alphabet  = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	alphabet  = "abcdefghjklmnpqrstuvwxyz23456789"
 )
 
 type Server struct {
@@ -62,16 +62,27 @@ func (s *Server) route(cmd *wire.Command, q *quota) (*owner, error) {
 		return nil, errors.New("Server restarting. Reload to reconnect.")
 	}
 	now := time.Now()
+	var code [6]byte
 	if cmd.Action != wire.Action_CREATE {
 		if q.failures.full(now, time.Minute, s.config.Failures) {
 			return nil, errors.New("Too many failed joins. Wait a minute.")
 		}
-		o := s.rooms[cmd.Code]
-		if o == nil {
-			q.failures.add(now, s.config.Failures)
-			return nil, errors.New("Room not found. Check the code.")
+		if len(cmd.Code) == len(code) {
+			// Fold ASCII only. The registry contains only generated codes.
+			for i := range code {
+				c := cmd.Code[i]
+				if c >= 'A' && c <= 'Z' {
+					c += 'a' - 'A'
+				}
+				code[i] = c
+			}
+			if o := s.rooms[string(code[:])]; o != nil {
+				cmd.Code = o.code
+				return o, nil
+			}
 		}
-		return o, nil
+		q.failures.add(now, s.config.Failures)
+		return nil, errors.New("Room not found. Check the code.")
 	}
 	if len(s.rooms) >= roomLimit {
 		return nil, errors.New("All rooms are in use. Try again later.")
@@ -79,7 +90,6 @@ func (s *Server) route(cmd *wire.Command, q *quota) (*owner, error) {
 	if !q.creates.allow(now, 10*time.Minute, s.config.RoomsPerIP) {
 		return nil, errors.New("Too many rooms created. Try again in ten minutes.")
 	}
-	var code [6]byte
 	for {
 		rand.Read(code[:])
 		for i, b := range code {
@@ -234,12 +244,12 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		if kind != websocket.MessageBinary || len(data) == 0 ||
 			(proto.UnmarshalOptions{RecursionLimit: 12}).Unmarshal(data, cmd) != nil ||
 			len(cmd.ProtoReflect().GetUnknown()) > 0 || cmd.Seq <= last ||
-			cmd.Action < wire.Action_CREATE || cmd.Action > wire.Action_SYNC {
+			cmd.Action == wire.Action_INVALID || wire.Action_name[int32(cmd.Action)] == "" {
 			p.reject(cmd.Seq, "malformed", "Invalid message or sequence.")
 			strikes++
 		} else if o == nil {
 			last = cmd.Seq
-			if cmd.Action > wire.Action_RECOVER || cmd.Mode < wire.Mode_SPECTATOR || cmd.Mode > wire.Mode_CONTROLLER ||
+			if cmd.Action > wire.Action_RECOVER || cmd.Mode < wire.Mode_SPECTATOR || cmd.Mode > wire.Mode_TOUCH ||
 				cmd.Action == wire.Action_CREATE && cmd.Code != "" || cmd.Action != wire.Action_RECOVER && cmd.Token != "" ||
 				!lobby.allow(time.Now(), time.Second, s.config.Actions) {
 				p.reject(cmd.Seq, "admission", "Create or join a room first.")

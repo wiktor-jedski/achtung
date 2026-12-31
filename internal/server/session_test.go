@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ type endpoint struct {
 func serve(t *testing.T, cfg server.Config) *endpoint {
 	t.Helper()
 	s := server.New(cfg)
-	public := httptest.NewServer(s.Handler(os.DirFS("../../dist")))
+	public := httptest.NewServer(s.Handler(os.DirFS("../../web")))
 	private := httptest.NewServer(s.Operations())
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -126,17 +127,39 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 	connect := func() *client { return dial(t, e.public.URL, nil) }
 	host := connect()
 	host.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_KEYBOARD})
-	host.accept(&wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyB"})
+	host.send(&wire.Command{Action: wire.Action_ADD})
+	add := host.until(func(e *wire.Event) bool { return e.Room != nil || e.Seq == host.seq })
+	if add.Seq != 0 || len(add.GetRoom().GetPlayers()) != 1 {
+		t.Fatal("expected a new slot before the ADD acknowledgement")
+	}
+	first := add.Room.Players[0]
+	if first.Name == "" || first.Color == 0 || first.LeftKey != "" || first.RightKey != "" {
+		t.Fatal("missing automatic identity or unexpected bindings")
+	}
+	host.until(func(e *wire.Event) bool { return e.Seq == host.seq && e.Error == "" })
+	host.accept(&wire.Command{Action: wire.Action_EDIT, Player: first.Id, LeftKey: "KeyA"})
+	host.accept(&wire.Command{Action: wire.Action_EDIT, Player: first.Id, RightKey: "KeyB"})
 	host.accept(&wire.Command{Action: wire.Action_ADD, LeftKey: "KeyC", RightKey: "KeyD"})
+	if !regexp.MustCompile(`^[a-hj-np-z2-9]{6}$`).MatchString(host.code) {
+		t.Fatal("invalid generated room code")
+	}
+	mixed := strings.ToUpper(host.code[:3]) + host.code[3:]
 	guest := connect()
-	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: host.code})
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: mixed})
+	if guest.code != host.code {
+		t.Fatal("join changed the room code")
+	}
 	host.conn.CloseNow()
 	guest.until(func(e *wire.Event) bool { return e.Room != nil && !e.Room.Devices[0].Connected })
 	recovered := connect()
-	recovery := &wire.Command{Action: wire.Action_RECOVER, Code: host.code, Token: host.token}
+	recovery := &wire.Command{Action: wire.Action_RECOVER, Code: mixed, Token: host.token}
 	state := recovered.accept(recovery).Room
-	if state.Host != host.device || recovered.device != host.device || len(state.Players) != 2 || state.Players[1].LeftKey != "KeyC" {
-		t.Fatal("recovery lost host or bindings")
+	if state.Code != host.code || state.Host != host.device || recovered.device != host.device || len(state.Players) != 2 {
+		t.Fatal("recovery lost room, host or players")
+	}
+	p := state.Players[0]
+	if p.Name != first.Name || p.Color != first.Color || p.LeftKey != "KeyA" || p.RightKey != "KeyB" || state.Players[1].LeftKey != "KeyC" {
+		t.Fatal("partial edits or recovery lost identity or bindings")
 	}
 	recovered.send(&wire.Command{Action: wire.Action_LEAVE})
 	guest.until(func(e *wire.Event) bool {
@@ -155,6 +178,41 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 		end := viewer.until(func(e *wire.Event) bool { return e.Closed != "" })
 		if !strings.Contains(end.Closed, "Reload") {
 			t.Fatal("shutdown did not offer reload")
+		}
+	}
+}
+
+func TestAdmissionRejectsMalformedCodesAndReservedValues(t *testing.T) {
+	t.Parallel()
+	e := serve(t, server.Defaults())
+	host := dial(t, e.public.URL, nil)
+	host.reject(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode(3)})
+	host.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_TOUCH})
+	host.reject(&wire.Command{Action: wire.Action(4), Mode: wire.Mode_KEYBOARD})
+	guest := dial(t, e.public.URL, nil)
+	for _, code := range []string{"", host.code[:5], host.code + "2", " " + host.code, host.code + "\n", "abcdi2", "abcdO2", "abcdK2", "abcdſ2"} {
+		guest.reject(&wire.Command{Action: wire.Action_JOIN, Code: code})
+	}
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: strings.ToUpper(host.code)})
+	recovered := dial(t, e.public.URL, nil)
+	recovered.reject(&wire.Command{Action: wire.Action_RECOVER, Code: host.code + " ", Token: guest.token})
+	recovered.accept(&wire.Command{Action: wire.Action_RECOVER, Code: strings.ToUpper(host.code), Token: guest.token})
+	if recovered.device != guest.device || recovered.code != host.code {
+		t.Fatal("recovery changed device or room")
+	}
+}
+
+func TestDirectInviteRoutes(t *testing.T) {
+	t.Parallel()
+	e := serve(t, server.Defaults())
+	for _, code := range []string{"abc234", "AbC234"} {
+		res, err := http.Get(e.public.URL + "/r/" + code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+			t.Fatalf("invite page: %s %s", res.Status, res.Header.Get("Content-Type"))
 		}
 	}
 }
@@ -211,15 +269,26 @@ func TestTransportAdmissionAndTrafficLimits(t *testing.T) {
 	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: "BAD"})
 	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: a.code})
 	independent := dial(t, e.public.URL, http.Header{"X-Forwarded-For": {"192.0.2.2"}})
-	independent.accept(&wire.Command{Action: wire.Action_JOIN, Code: a.code})
+	independent.accept(&wire.Command{Action: wire.Action_JOIN, Code: a.code, Mode: wire.Mode_TOUCH})
 	a.accept(&wire.Command{Action: wire.Action_ADD})
+	independent.accept(&wire.Command{Action: wire.Action_ADD})
 	player := a.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Players[0]
+	a.accept(&wire.Command{Action: wire.Action_START})
 	a.send(&wire.Command{Action: wire.Action_STEER, Player: player.Id, Left: true})
 	a.send(&wire.Command{Action: wire.Action_STEER, Player: player.Id, Right: true})
-	a.reject(&wire.Command{Action: wire.Action_STEER, Player: player.Id, Left: true, Right: true})
-	if a.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Players[0].Ready {
-		t.Fatal("over-limit input applied")
-	}
+	last := a.seq
+	a.reject(&wire.Command{Action: wire.Action_STEER, Player: player.Id})
+	a.until(func(e *wire.Event) bool {
+		for _, snake := range e.GetFrame().GetSnakes() {
+			if snake.Player == player.Id && snake.Ack >= last {
+				if snake.Ack != last || snake.Turn <= 0 {
+					t.Fatal("over-limit release applied")
+				}
+				return true
+			}
+		}
+		return false
+	})
 	a.reject(&wire.Command{Action: wire.Action_SYNC})
 	a.send(&wire.Command{Action: wire.Action_SYNC})
 	a.until(func(e *wire.Event) bool { return e.Error != "" })
@@ -249,13 +318,13 @@ func TestRejectMalformedAndOversizedMessages(t *testing.T) {
 	}
 }
 
-func TestControllerReceivesNoGeometryAndSpectatorGetsSnapshot(t *testing.T) {
+func TestPhoneAndSpectatorReceiveSnapshotsAndDeltas(t *testing.T) {
 	t.Parallel()
 	cfg := server.Defaults()
 	cfg.Seed = 367
 	e := serve(t, cfg)
 	phone := dial(t, e.public.URL, nil)
-	phone.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_CONTROLLER})
+	phone.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_TOUCH})
 	phone.accept(&wire.Command{Action: wire.Action_ADD})
 	keyboard := dial(t, e.public.URL, nil)
 	keyboard.accept(&wire.Command{Action: wire.Action_JOIN, Code: phone.code, Mode: wire.Mode_KEYBOARD})
@@ -263,25 +332,26 @@ func TestControllerReceivesNoGeometryAndSpectatorGetsSnapshot(t *testing.T) {
 	settings := rules.Defaults()
 	settings.Values["warmup"] = 1
 	phone.accept(&wire.Command{Action: wire.Action_CONFIGURE, Settings: settings})
-	players := phone.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Players
-	for i, c := range []*client{phone, keyboard} {
-		c.send(&wire.Command{Action: wire.Action_STEER, Player: players[i].Id, Left: true, Right: true})
-	}
-	phone.until(func(e *wire.Event) bool { return e.Room != nil && e.Room.Players[0].Ready && e.Room.Players[1].Ready })
 	phone.accept(&wire.Command{Action: wire.Action_START})
 	keyboard.until(func(e *wire.Event) bool { return len(e.GetFrame().GetTrails()) > 0 })
 	viewer := dial(t, e.public.URL, nil)
 	viewer.accept(&wire.Command{Action: wire.Action_JOIN, Code: phone.code})
-	first := viewer.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
-	next := viewer.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
-	if !first.Replace || len(first.Trails) == 0 || next.Replace || next.Tick != first.Tick+2 || len(next.Trails) > 8 {
-		t.Fatalf("invalid snapshot or delta: %d then %d", first.Tick, next.Tick)
-	}
-	phone.send(&wire.Command{Action: wire.Action_PAUSE})
-	phone.until(func(e *wire.Event) bool {
-		if e.Frame != nil {
-			t.Fatal("controller received arena data")
+	phone.accept(&wire.Command{Action: wire.Action_SYNC})
+	for _, c := range []*client{phone, viewer} {
+		first := c.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
+		next := c.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
+		if !first.Replace || len(first.Trails) == 0 || next.Replace || next.Tick != first.Tick+2 || len(next.Trails) > 8 {
+			t.Fatalf("device %d: invalid snapshot or delta: %d then %d", c.device, first.Tick, next.Tick)
 		}
-		return e.Room.GetPaused()
-	})
+	}
+	phone.accept(&wire.Command{Action: wire.Action_PAUSE})
+	for _, c := range []*client{phone, viewer} {
+		if !c.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Paused {
+			t.Fatal("missing pause")
+		}
+		frozen := c.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
+		if !frozen.Replace || len(frozen.Trails) == 0 {
+			t.Fatalf("device %d: incomplete paused snapshot", c.device)
+		}
+	}
 }

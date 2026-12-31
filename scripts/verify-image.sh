@@ -9,7 +9,7 @@ private=http://$(docker port "$cid" 9090/tcp)
 curl -fsS --retry 5 --retry-connrefused "$private/readyz"
 curl -fsS "$private/healthz"
 curl -fsS "$private/metrics" | grep 'achtung_rooms ' >/dev/null
-curl -fsS --compressed "$public/r/ABCDEF" | grep '<title>Achtung, der Klon</title>' >/dev/null
+curl -fsS --compressed "$public/r/abcdef" | grep '<title>Achtung, der Klon!</title>' >/dev/null
 curl -fsS "$public/licenses" | grep 'Feather' >/dev/null
 while read -r asset; do
     cmp <(curl -fsS --compressed "$public$asset") <(curl -fsS "$public$asset")

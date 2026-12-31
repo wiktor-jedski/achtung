@@ -19,8 +19,7 @@
   } = $props();
 
   const mode = $derived(room.devices.find(d => d.id === device)?.mode);
-  const controller = $derived(mode === Mode.CONTROLLER);
-  const touch = $derived(controller || mode === Mode.TOUCH);
+  const touch = $derived(mode === Mode.TOUCH);
   const compact = $derived(mobile || touch);
   const host = $derived(room.host === device);
   const own = $derived(room.players.filter(p => p.device === device));
@@ -86,7 +85,7 @@
   </div>
 {/snippet}
 
-<main class={{compact, touch, controller, field: !waiting && !final}}>
+<main class={{compact, touch, field: !waiting && !final}}>
   {#if final || waiting}
     <section class="summary" aria-label={final ? 'Final standings' : 'Waiting for players'}>
       {#if final}
@@ -101,16 +100,13 @@
       {#if final}
         {#if host}
           <button class="primary" onclick={() => send({action: Action.RESET}).catch(() => {})}>Rematch</button>
-          <small>Return to the lobby to confirm players.</small>
         {:else}
           <p>Waiting for the host to start a rematch.</p>
         {/if}
       {/if}
     </section>
   {:else}
-    {#if !controller}
-      <canvas {@attach mount} class={{concealed: scores}} aria-label="Game arena"></canvas>
-    {/if}
+    <canvas {@attach mount} class={{concealed: scores}} aria-label="Game arena"></canvas>
     {#if touch && own[0]?.alive && !menu && (!room.paused || room.resumeSeconds)}
       {#key room.round}<Steering player={own[0]} {steer} />{/key}
     {/if}
@@ -120,7 +116,7 @@
       {#if scores}
         <section class="replacement" aria-label="Scoreboard">{@render scoreboard()}</section>
       {/if}
-      <button class="toggle" aria-label={scores ? (controller ? 'Show controls' : 'Show arena') : 'Show scores'}
+      <button class="toggle" aria-label={scores ? 'Show arena' : 'Show scores'}
         onclick={() => scores = !scores}></button>
     {/if}
 
@@ -176,7 +172,6 @@
   .field { touch-action: none; -webkit-touch-callout: none; }
   .compact { --size: min(100dvh, 100vw); }
   .touch { --size: min(100dvh, 100vw - 112px); }
-  .controller { --size: 0px; }
   canvas, .replacement, button.toggle { position: absolute; width: var(--size); height: var(--size); touch-action: none; }
   canvas { background: black; }
   .concealed { visibility: hidden; }
@@ -199,7 +194,6 @@
   .summary button { width: 100%; }
   .replacement { display: grid; place-items: center; padding: 0 .75rem; }
   .replacement .board { max-width: 24rem; }
-  .controller .replacement, .controller button.toggle { width: 100%; height: 100%; }
   button.toggle, button.toggle:not(:disabled):hover { background: transparent; padding: 0; border: 0; border-radius: 0; outline-offset: -3px; }
   .warmup, .pause, .result, .rotation, .watching {
     position: absolute; pointer-events: none; text-align: center; background: #0b0c11ec; border-radius: 12px;
@@ -208,7 +202,6 @@
   .warmup b { display: block; font-size: clamp(2rem, 8vmin, 5rem); line-height: 1; color: var(--fg); }
   .result, .rotation { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; font-weight: 650; }
   .result { top: max(1rem, (100% - var(--size)) / 2 + 1rem); max-width: 90%; overflow-wrap: anywhere; background: black; }
-  .controller .result { top: 1rem; }
   .result b { font-size: 1.5rem; color: var(--accent); }
   .watching { bottom: .75rem; padding: .4rem .8rem; font-size: .9rem; }
   main:not(.compact) .watching { left: .5rem; max-width: calc(var(--rail) - 1rem); }
@@ -219,7 +212,6 @@
   .open { position: absolute; left: max(.4rem, env(safe-area-inset-left)); top: max(.4rem, env(safe-area-inset-top)); }
   @media (orientation: portrait) {
     .rotation { display: flex; }
-    .controller .result { top: 4.5rem; }
   }
   @media (max-height: 470px), (max-width: 520px) {
     ol { margin-top: .35rem; }

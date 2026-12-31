@@ -34,7 +34,7 @@ func (w *workload) play(room int, group []client) error {
 			return fmt.Errorf("device %d: %w", i+1, err)
 		}
 	}
-	if err := w.confirm(players); err != nil {
+	if err := w.waitRoster(host); err != nil {
 		return err
 	}
 	select {
@@ -69,8 +69,9 @@ func (w *workload) play(room int, group []client) error {
 			if _, err := host.request(w.ctx, &wire.Command{Action: wire.Action_RESET}); err != nil {
 				return err
 			}
-			if err := w.confirm(players); err != nil {
-				return err
+			// RESET clears the server's held turns before its acknowledgement.
+			for i := range players {
+				players[i].turn = 0
 			}
 			if _, err := host.request(w.ctx, &wire.Command{Action: wire.Action_START}); err != nil {
 				return err
@@ -97,36 +98,19 @@ func steerAll(ctx context.Context, players []client, rng *rand.Rand) error {
 	return nil
 }
 
-func (w *workload) confirm(players []client) error {
-	for i := range players {
-		p := &players[i]
-		if err := p.steer(w.ctx, true, true); err != nil {
-			return err
-		}
-		if err := p.steer(w.ctx, false, false); err != nil {
-			return err
-		}
-		p.turn = 0
-	}
-	host := &players[0]
+func (w *workload) waitRoster(host *client) error {
 	deadline := time.NewTimer(10 * time.Second)
 	defer deadline.Stop()
 	for {
 		state := host.room.Load()
-		ready := 0
-		for _, p := range state.Players {
-			if p.Ready {
-				ready++
-			}
-		}
-		if state.Phase == wire.Phase_LOBBY && ready == len(players) {
+		if state.Phase == wire.Phase_LOBBY && len(state.Players) == w.players {
 			return nil
 		}
 		select {
 		case <-w.ctx.Done():
 			return context.Cause(w.ctx)
 		case <-deadline.C:
-			return errors.New("player confirmation timed out")
+			return errors.New("room roster timed out")
 		case <-host.changed:
 		}
 	}

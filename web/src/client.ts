@@ -72,8 +72,9 @@ export class Client {
           this.exit(message.error);
           return;
         }
-        this.hooks.error(message.error);
-        this.pending.get(message.seq)?.reject(new Error(message.error));
+        const request = this.pending.get(message.seq);
+        if (request?.action !== Action.EDIT) this.hooks.error(message.error);
+        request?.reject(new Error(message.error));
       } else {
         if (message.welcome && message.room) {
           clearTimeout(timeout);

@@ -54,7 +54,7 @@ func (r *Room) clearRound() {
 	r.state.Seconds = 0
 	for i := len(r.state.Players) - 1; i >= 0; i-- {
 		p := r.state.Players[i]
-		p.Alive, p.Pending = false, false
+		p.Alive = false
 		if r.sessions[p.Device] == nil {
 			r.removePlayer(p)
 		}
@@ -76,11 +76,16 @@ func (r *Room) startRound() {
 	s.Seconds = uint32(s.Settings.Values["warmup"])
 	r.warmupTicks = s.Seconds * game.Hz
 	var entrants [maxPlayers]game.Entrant
-	for i, p := range s.Players {
-		p.Alive = true
-		entrants[i] = game.Entrant{ID: p.Id, Color: p.Color}
+	n := 0
+	for _, p := range s.Players {
+		if !r.sessions[p.Device].controlsComplete(p) {
+			continue
+		}
+		p.Alive, p.Pending = true, false
+		entrants[n] = game.Entrant{ID: p.Id, Color: p.Color}
+		n++
 	}
-	r.round = game.New(s.Settings, r.seed, entrants[:len(s.Players)])
+	r.round = game.New(s.Settings, r.seed, entrants[:n])
 	r.seed++
 	r.replace = true
 }

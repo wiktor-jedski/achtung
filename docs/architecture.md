@@ -1,4 +1,4 @@
-# Achtung, der Klon architecture
+# Achtung, der Klon! — Architecture
 
 A Go process owns all matches. Browsers send controls and render the arena.
 
@@ -6,8 +6,7 @@ The [requirements](requirements.md) define game rules and acceptance checks.
 
 ```mermaid
 flowchart LR
-    Phone[Controller] -->|Input| Edge[Caddy]
-    View[Arena view] <-->|WSS| Edge
+    View[Keyboard, touch or watch] <-->|WSS| Edge[Caddy]
     Edge <--> Socket[Device protocol]
     Socket --> Room[Room owner]
     Room <-->|Steps and events| Game[Game engine]
@@ -32,7 +31,8 @@ flowchart LR
 - Bind input to local player slots, not to the device as a single player.
 - Map physical keys and touch zones to the same pair of steering states.
 - Send changes immediately. Clear holds on blur, cancellation and pause.
-- Select the view by role. A phone controller needs no renderer or arena data.
+- Default to keyboard or touch by device. Offer Watch as a separate choice.
+- Add a slot before key capture. Send edits only for the fields that change.
 
 **Check:** two keyboard players and a phone steer independently in one room.
 
@@ -94,8 +94,10 @@ flowchart LR
 
 **Contract:** Accept commands, connection events and ticks in one Go goroutine.
 
-- A registry allocates unique codes, limits admission and retires closed rooms.
+- Allocate unique lowercase codes. Accept either case for entry and recovery.
+- Limit admission and retire closed rooms.
 - Only the room owner changes its roster, host, scores and game state.
+- Check controls at match start. Admit late players only after setup.
 - Publish rule limits from one server definition. Validate and freeze at start.
 - Apply held input or the latest tap before each step. Never wait for a socket.
 - Run at most four overdue steps. Report unused time, then drop it.
@@ -143,9 +145,9 @@ flowchart LR
 - Identify the round, tick and last accepted input. Ignore stale deltas.
 - Snapshot: phase, scores, poses, trails, effects, pickups and timers.
 - Use bounded send queues. Replace stale deltas with a current snapshot.
-- If recovery fails, disconnect. A controller needs only status and room data.
+- Send arena updates to every device. Disconnect if recovery fails.
 - Reapply pending local input to confirmed poses. Limit remote projection.
-- Never predict permanent changes. Phone steering reaches the display via VPS.
+- Never predict permanent changes.
 
 **Check:** block one receiver, recover it and compare with a live viewer.
 

@@ -9,7 +9,7 @@ enum Action {
   CREATE = 1;
   JOIN = 2;
   RECOVER = 3;
-  ROLE = 4;
+  reserved 4;
   ADD = 5;
   EDIT = 6;
   REMOVE = 7;
@@ -30,7 +30,7 @@ enum Mode {
   SPECTATOR = 0;
   KEYBOARD = 1;
   TOUCH = 2;
-  CONTROLLER = 3;
+  reserved 3;
 }
 
 enum Phase {
@@ -85,8 +85,9 @@ message Command {
   Mode mode = 5;
   uint32 player = 6;
   uint32 device = 7;
+  // ADD assigns defaults. EDIT changes only non-empty fields.
   string name = 8;
-  // 1..8; zero requests an available color.
+  // 1..8; zero picks a free color on ADD and keeps the color on EDIT.
   uint32 color = 9;
   string left_key = 10;
   string right_key = 11;
@@ -113,7 +114,7 @@ message Player {
   string name = 3;
   uint32 color = 4;
   uint32 score = 5;
-  bool ready = 6;
+  reserved 6;
   bool alive = 7;
   bool pending = 8;
   string left_key = 9;

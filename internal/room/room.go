@@ -56,14 +56,14 @@ func (r *Room) State() *wire.RoomState { return &r.state }
 func (r *Room) Revision() uint64       { return r.revision }
 func (r *Room) Closed() string         { return r.closed }
 
-func (r *Room) checkMode(mode wire.Mode, except uint32) error {
-	if mode < wire.Mode_SPECTATOR || mode > wire.Mode_CONTROLLER {
+func (r *Room) checkMode(mode wire.Mode) error {
+	if mode < wire.Mode_SPECTATOR || mode > wire.Mode_TOUCH {
 		return errors.New("Choose a device type.")
 	}
 	spectators := mode == wire.Mode_SPECTATOR
 	count := 0
 	for _, d := range r.state.Devices {
-		if d.Id != except && (d.Mode == wire.Mode_SPECTATOR) == spectators {
+		if (d.Mode == wire.Mode_SPECTATOR) == spectators {
 			count++
 		}
 	}
@@ -92,7 +92,7 @@ func (r *Room) Admit(cmd *wire.Command, now time.Time) (*wire.Welcome, error) {
 		} else if cmd.Code != r.state.Code || r.nextDevice == 0 {
 			return nil, errors.New("Room not found.")
 		}
-		if err := r.checkMode(cmd.Mode, 0); err != nil {
+		if err := r.checkMode(cmd.Mode); err != nil {
 			return nil, err
 		}
 		r.nextDevice++
@@ -150,10 +150,15 @@ func (r *Room) chooseHost() uint32 {
 	return best.Id
 }
 
+// Setup validates each assigned key. A keyboard needs both to play.
+func (d *session) controlsComplete(p *wire.Player) bool {
+	return d.Mode == wire.Mode_TOUCH || p.LeftKey != "" && p.RightKey != ""
+}
+
 func (r *Room) connectedPlayers() int {
 	count := 0
 	for _, p := range r.state.Players {
-		if d := r.sessions[p.Device]; d != nil && d.Connected {
+		if d := r.sessions[p.Device]; d != nil && d.Connected && d.controlsComplete(p) {
 			count++
 		}
 	}

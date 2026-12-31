@@ -1,4 +1,4 @@
-import { Mode, Phase, type Frame, type Pickup, type Player, type RoomState, type Snake } from '../wire/arena_pb';
+import { Phase, type Frame, type Pickup, type Player, type RoomState, type Snake } from '../wire/arena_pb';
 import { Shapes } from './geometry';
 import { pickup, score } from './glyphs';
 import { Motion } from './motion';
@@ -11,7 +11,6 @@ class Head extends Motion {
 export class ArenaModel {
   readonly trails = new Shapes();
   trailEpoch = 0;
-  controller = false;
   private heads = new Map<number, Head>();
   private round = -1;
   private tick = -1;
@@ -43,10 +42,9 @@ export class ArenaModel {
   }
 
   updateRoom(room: RoomState, device: number) {
-    this.controller = room.devices.find(d => d.id === device)?.mode === Mode.CONTROLLER;
     const paused = room.paused || room.resumeSeconds > 0;
     const restart = room.phase === Phase.WARMUP && this.phase !== undefined && this.phase !== Phase.WARMUP;
-    const idle = room.phase === Phase.LOBBY || this.controller;
+    const idle = room.phase === Phase.LOBBY;
     if (room.round !== this.round || restart || idle && this.tick >= 0) this.reset(room.round);
     this.phase = room.phase;
     this.active = this.phase === Phase.WARMUP || this.phase === Phase.LIVE || this.phase === Phase.RESULT;
@@ -73,7 +71,7 @@ export class ArenaModel {
   }
 
   applyFrame(frame: Frame) {
-    if (this.controller || this.phase === Phase.LOBBY || frame.round < this.round) return;
+    if (this.phase === Phase.LOBBY || frame.round < this.round) return;
     if (frame.round !== this.round) this.reset(frame.round);
     if (!frame.replace && frame.tick <= this.tick) return;
     // A restart during warm-up keeps the round number and resets its tick.

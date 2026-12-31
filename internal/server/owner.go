@@ -19,7 +19,6 @@ type request struct {
 
 type participant struct {
 	peer            *peer
-	mode            wire.Mode
 	steering, lobby window
 	strikes         int
 	needsFrame      bool
@@ -140,14 +139,7 @@ func (o *owner) handle(req request, now time.Time) {
 		d.peer = nil
 		o.publish()
 		d.peer, d.needsFrame = p, true
-		state := o.room.State()
-		for _, device := range state.Devices {
-			if device.Id == welcome.Device {
-				d.mode = device.Mode
-				break
-			}
-		}
-		p.send(&wire.Event{Seq: cmd.Seq, Welcome: welcome, Room: state})
+		p.send(&wire.Event{Seq: cmd.Seq, Welcome: welcome, Room: o.room.State()})
 		o.snapshotIfFrozen(d)
 		req.admitted <- true
 		return
@@ -203,7 +195,7 @@ func (o *owner) handle(req request, now time.Time) {
 }
 
 func (o *owner) snapshotIfFrozen(d *participant) {
-	if d.peer == nil || d.mode == wire.Mode_CONTROLLER || o.room.Running() {
+	if d.peer == nil || o.room.Running() {
 		return
 	}
 	if frame := o.room.Frame(true); frame != nil {
@@ -255,9 +247,6 @@ func (o *owner) publish() {
 			d.peer.cancel()
 			continue
 		}
-		if d.mode != current.Mode {
-			d.mode, d.needsFrame = current.Mode, true
-		}
 		if d.needsFrame {
 			o.snapshotIfFrozen(d)
 		}
@@ -277,7 +266,7 @@ func (o *owner) broadcastFrame() {
 		return full
 	}
 	for _, d := range o.devices {
-		if d.peer == nil || d.mode == wire.Mode_CONTROLLER {
+		if d.peer == nil {
 			continue
 		}
 		var data []byte

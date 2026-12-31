@@ -6,11 +6,11 @@
   import Play from './play/Play.svelte';
   import { Arena } from './arena/arena';
   import { Client } from './client';
-  import { hasWebGL } from './capabilities';
+  import { needsKeys } from './lobby/helpers';
   import { Action, Phase, Mode, type RoomState, type Rule } from './wire/arena_pb';
 
   const mobileQuery = matchMedia('(pointer: coarse)');
-  const code = /^\/r\/([^/]+)\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? '';
+  const code = /^\/r\/([^/]+)\/?$/.exec(location.pathname)?.[1]?.toLowerCase() ?? '';
   const arena = new Arena();
   const held = new Set<string>();
   let mobile = $state(mobileQuery.matches);
@@ -21,13 +21,15 @@
   let error = $state('');
   let reload = $state(false);
   let menu = $state(false);
-  let capturing = $state(false);
+  let watching = $state(0);
   let invite = $state(code);
   let errorTimer: number;
   const local = $derived(room?.players.filter(p => p.device === device) ?? []);
   const mode = $derived(room?.devices.find(d => d.id === device)?.mode);
-  const setup = $derived(room?.phase === Phase.LOBBY ||
-    (mode !== Mode.SPECTATOR && !local.length && room?.phase !== Phase.FINAL));
+  const setup = $derived(room && (room.phase === Phase.LOBBY ||
+    (mode !== Mode.SPECTATOR && room.phase !== Phase.FINAL &&
+      (!local.length || needsKeys(local[0], room) ||
+        (local[0].pending && local[0].id !== watching)))));
 
   function showError(reason: string) {
     clearTimeout(errorTimer);
@@ -60,7 +62,8 @@
     exit(reason) {
       room = undefined;
       device = 0;
-      menu = capturing = false;
+      menu = false;
+      watching = 0;
       arena.clear();
       reload = /reload|restarting/i.test(reason);
       showError(reason);
@@ -68,8 +71,8 @@
   });
 
   function key(event: KeyboardEvent, down: boolean) {
-    if (mode !== Mode.KEYBOARD || event.repeat || !room) return;
-    if (down && (capturing || menu || event.target instanceof HTMLInputElement ||
+    if (mode !== Mode.KEYBOARD || event.repeat || !room || setup) return;
+    if (down && (menu || event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement ||
         room.paused && !room.resumeSeconds)) return;
     const player = local.find(p => event.code === p.leftKey || event.code === p.rightKey);
@@ -87,7 +90,7 @@
     held.clear();
   }
 
-  $effect(() => { if (menu || capturing) release(); });
+  $effect(() => { if (menu || setup) release(); });
 
   onMount(() => {
     const changed = () => { mobile = mobileQuery.matches; };
@@ -105,13 +108,8 @@
 <svelte:window onkeydown={e => key(e, true)} onkeyup={e => key(e, false)} onblur={release} />
 <svelte:document onvisibilitychange={() => { if (document.hidden) release(); }} />
 
-{#if room && mode !== Mode.CONTROLLER && !hasWebGL()}
-  <aside role="alert">
-    WebGL 2 is unavailable. Leave and join as a controller.
-    <button onclick={() => client.send({ action: Action.LEAVE }).catch(() => {})}>Leave</button>
-  </aside>
-{:else if room && setup}
-  <Lobby {room} {device} {rules} send={client.send} steer={client.steer} bind:capturing />
+{#if room && setup}
+  <Lobby {room} {device} {rules} send={client.send} watch={() => { watching = local[0].id; }} />
 {:else if room}
   <Play {room} {device} {arena} {mobile} send={client.send} steer={client.steer} bind:menu />
 {:else}

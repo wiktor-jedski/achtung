@@ -1,4 +1,4 @@
-# Achtung, der Klon implementation plan
+# Achtung, der Klon! — Implementation plan
 
 Done means a push can deliver a playable match at `achtung.jedski.pl`.
 
@@ -77,7 +77,7 @@ Do not wait for unrelated P2 areas to start integration.
 Exit criteria:
 
 - Two Chromium sessions join, steer, score, finish and start a rematch.
-- A keyboard, phone controller, remote player and viewer share a match.
+- Keyboard and touch players, a remote player and a viewer share a match.
 - A reconnect, host loss, late join and pause preserve the agreed game state.
 - Integration tests cover match rules, settings and all P2 exit evidence.
 - The production image serves the embedded client and WebSocket endpoint.
@@ -159,7 +159,7 @@ Prove the normal release path with a fresh game change after first setup.
 2. After P5 approval, verify Argo CD sync and the running image digest.
 3. Open `https://achtung.jedski.pl` in independent Chromium browsers.
 4. Create a room. Join from another network by link and by phone QR code.
-5. Use a phone to steer on a shared display. Include a remote player.
+5. Play on the phone with touch controls. Include a remote player.
 6. Play to a winner, check matching scores on all devices and start a rematch.
 7. In the reserved window, run the VPS load and physical device checks.
 
