@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronLeft, LogIn, Plus } from '@lucide/svelte';
   import HowToPlay from './HowToPlay.svelte';
+  import { homeDemo } from './homeDemo';
 
   let { invite, busy, join }: {
     invite: string;
@@ -32,7 +33,7 @@
 }} />
 
 <main>
-  <img class="trails" src="/trails.svg" alt="" />
+  <canvas class="trails" aria-hidden="true" {@attach homeDemo}></canvas>
   <div class="front">
     {#if !joining}
       <section class="intro">
@@ -70,7 +71,7 @@
 <style>
   main { min-height: 100svh; position: relative; overflow: clip; isolation: isolate; }
   .front { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 100svh; width: 52%; padding: 5.5rem 0 5.5rem max(6vw, 2rem); }
-  .trails { position: absolute; z-index: -1; height: max(115%, 65vw); width: auto; top: 50%; left: 52%; transform: translateY(-50%); }
+  .trails { position: absolute; top: 0; right: 0; width: 48%; height: 100%; pointer-events: none; z-index: -1; }
   h1 { font-size: clamp(4.5rem, 10vw, 13rem); font-weight: 820; line-height: .94; letter-spacing: -.06em; margin: 0 0 .28em -.05em; }
   h1 span { display: block; }
   .intro p { color: #d3d4dc; font-size: clamp(1rem, 1.48vw, 1.45rem); letter-spacing: -.02em; text-wrap: balance; }
@@ -89,14 +90,14 @@
   footer a:hover { color: white; }
   @media (max-width: 820px) {
     .front { width: 60%; padding-left: 5vw; }
-    .trails { left: 65%; }
+    .trails { width: 39%; }
     .actions button { padding-inline: 1rem; }
   }
-  @media (max-width: 640px), (max-aspect-ratio: 4/5) {
+  @media (max-width: 640px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
     main { display: flex; flex-direction: column; }
     .front { padding: 2rem 6vw 6rem; width: 100%; min-height: 100svh; align-items: center; }
     .front:has(.intro) { padding-top: max(33svh, 10rem); }
-    .trails { top: 0; transform: translateY(-55%) rotate(9deg); width: 115%; max-height: 64svh; height: auto; left: -4%; }
+    .trails { width: 100%; height: 31svh; }
     main:has(form) .trails { display: none; }
     .intro { width: 100%; max-width: 450px; }
     h1 { font-size: min(19vw, 12svh, 6.7rem); }
@@ -106,7 +107,6 @@
   }
   @media (max-height: 550px) and (orientation: landscape) {
     .front, .front:has(.intro) { padding-block: 1.25rem 4.5rem; }
-    .trails { top: 50%; left: 65%; width: auto; height: 115%; max-height: none; transform: translateY(-50%); }
     h1 { font-size: min(18svh, 10vw); }
     .actions { margin-top: 1rem; }
     footer { bottom: .5rem; }

@@ -74,7 +74,6 @@ func (s *Server) Handler(assets fs.FS) http.Handler {
 	mux.HandleFunc("GET /licenses", asset("licenses.txt"))
 	mux.HandleFunc("GET /assets/{name}", asset(""))
 	mux.HandleFunc("GET /icon.svg", asset("icon.svg"))
-	mux.HandleFunc("GET /trails.svg", asset("trails.svg"))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")

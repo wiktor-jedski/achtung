@@ -467,7 +467,9 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | Browser: local assets and notices only; no audio. |
 
-- Use the title **Achtung, der Klon!** Create original SVG art and symbols.
+- Use the title **Achtung, der Klon!** Create original art and symbols.
+- Show a local demo on the home screen. Snakes turn, leave gaps and collide.
+- Show a still frame if the browser requests reduced motion.
 - Offer **How to play** on the home screen and in the lobby.
 - Show the Self, Others and All colors and a short label for each pickup icon.
 - Use an eraser for Clear all trails in the arena and the guide.

@@ -43,6 +43,23 @@ test('all player text and pickup symbols meet their contrast targets on the rend
   }
 });
 
+test('the local home demo moves and honors changes to reduced motion', async ({ page, origin }) => {
+  const sockets: string[] = [];
+  page.on('websocket', socket => sockets.push(socket.url()));
+  await page.clock.install({ time: 1_000_000 });
+  await page.clock.pauseAt(1_010_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(origin);
+  const scene = page.locator('main canvas');
+  const still = await scene.screenshot();
+  await page.clock.runFor(300);
+  expect((await scene.screenshot()).equals(still)).toBe(true);
+  await page.clock.resume();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(async () => (await scene.screenshot()).equals(still)).toBe(false);
+  expect(sockets).toEqual([]);
+});
+
 test('cold entry shows the pickup guide, fits the transfer budget and serves notices locally', async ({ page, origin }) => {
   const external: string[] = [];
   page.on('request', request => { if (!request.url().startsWith(origin + '/')) external.push(request.url()); });
