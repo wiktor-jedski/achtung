@@ -46,6 +46,12 @@ _Avoid_: Disconnection
 
 _Avoid_: Time until elimination
 
+**Win eligibility**: A player's right to win the round and match.
+
+An expired reconnection window does not end this right in the current round.
+
+_Avoid_: Connection status
+
 **Round exclusion**: No entry to the next round after a missed reconnection.
 
 _Avoid_: Immediate elimination
