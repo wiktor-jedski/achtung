@@ -42,6 +42,68 @@ func takeEffect(t *testing.T, r *Round, effect wire.Effect, target wire.Target) 
 	return f
 }
 
+func TestGrowthOnExistingTrails(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		target wire.Target
+		want   [3]float32
+	}{
+		{wire.Target_PERSONAL, [3]float32{.0075, .005, .005}},
+		{wire.Target_OPPONENTS, [3]float32{.005, .0075, .0075}},
+		{wire.Target_GLOBAL, [3]float32{.0075, .0075, .0075}},
+	} {
+		t.Run(tc.target.String(), func(t *testing.T) {
+			r := effectLanes()
+			for range 20 {
+				r.Step(nil)
+			}
+			f := takeEffect(t, r, wire.Effect_LARGER, tc.target)
+			for i, head := range f.Snakes {
+				if head.Radius != tc.want[i] || head.Protected {
+					t.Fatalf("wrong size or protection for player %d: %v", head.Player, head)
+				}
+			}
+			for range 20 {
+				r.Step(nil)
+			}
+			if len(r.Frame(true).Snakes) != 3 {
+				t.Fatal("a growing head hit its own neck in a clear lane")
+			}
+		})
+	}
+}
+
+func TestSmallerExpiryRestoresSizeOnAnExistingTrail(t *testing.T) {
+	t.Parallel()
+	r := effectLanes()
+	takeEffect(t, r, wire.Effect_SMALLER, wire.Target_PERSONAL)
+	for range Hz - 1 {
+		r.Step(nil)
+	}
+	f := r.Frame(true)
+	if len(f.Snakes) != 3 || f.Snakes[0].Radius != .005 || len(f.Snakes[0].Timers) != 0 {
+		t.Fatal("return to normal size killed the snake or left it small")
+	}
+}
+
+func TestGrowthStillHitsAnEarlierLoop(t *testing.T) {
+	t.Parallel()
+	r := scenario(rules.Defaults(), start{.25, .25, 0}, start{.5, .75, 0})
+	r.snakes[0].gapStart = .29
+	// Eleven ticks short of a full turn, only a larger head reaches the start.
+	for range 2*Hz - 11 {
+		r.Step([]Input{{Player: 1, Turn: 1}})
+	}
+	if !r.Alive(1) {
+		t.Fatal("the normal head did not clear its starting point")
+	}
+	r.items = []item{{effect: wire.Effect_LARGER, target: wire.Target_PERSONAL, pos: r.snakes[0].pos, radius: .02, until: r.tick + Hz}}
+	result := r.Step(nil)
+	if !result.Ended || result.Winner != 2 || r.Alive(1) || len(r.Frame(true).Pickups) != 0 {
+		t.Fatal("the enlarged head survived its old trail")
+	}
+}
+
 func TestBlockedSpawnWaitsForNextSlot(t *testing.T) {
 	t.Parallel()
 	settings := rules.Defaults()
@@ -167,7 +229,7 @@ func TestOppositesExpireInBothOrders(t *testing.T) {
 		{wire.Effect_SLOWER, wire.Effect_FASTER, .005, .0625, .005, .1875},
 	} {
 		r := effectLanes()
-		// Keep the growing head off its own ink throughout both expiries.
+		// A longer protection timer must survive both expiries.
 		takeEffect(t, r, wire.Effect_SHIELD, wire.Target_PERSONAL)
 		a := takeEffect(t, r, tc.first, wire.Target_PERSONAL).Snakes[0]
 		if a.Radius != tc.firstRadius || a.Speed != tc.firstSpeed || !a.Protected {

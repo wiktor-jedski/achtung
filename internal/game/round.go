@@ -209,7 +209,7 @@ func (r *Round) advance(dt float64, drawing uint8) {
 		}
 		end := s.pos.add(s.velocity.scale(dt))
 		if drawing&(1<<i) != 0 && dt > 0 {
-			r.field.add(s.pairs|1<<i, s.pos, end, s.radius, s.Color)
+			r.field.add(i, s, end)
 		}
 		s.pos = end
 		s.distance += s.speed * dt

@@ -56,7 +56,7 @@ func (r *Round) collect(index int, collectors uint8) {
 	for i := range r.snakes {
 		s := &r.snakes[i]
 		if s.alive && recipients&(1<<i) != 0 {
-			s.apply(t, r)
+			r.apply(i, t)
 		}
 	}
 }

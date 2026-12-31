@@ -14,7 +14,8 @@ type timer struct {
 
 // The target describes the pickup, not a second instance of its effect.
 // Refresh the ring in place so older rings stay inside newer ones.
-func (s *snake) apply(t timer, r *Round) {
+func (r *Round) apply(index int, t timer) {
+	s := &r.snakes[index]
 	for i := range s.timers {
 		if s.timers[i].effect == t.effect {
 			s.timers[i] = t
@@ -22,25 +23,30 @@ func (s *snake) apply(t timer, r *Round) {
 		}
 	}
 	s.timers = append(s.timers, t)
-	r.updateEffects(s)
+	r.updateEffects(index)
 }
 
 // Derive from the base values, not the last multiplier. Opposites cancel
 // even when their configured strengths are not reciprocal.
-func (r *Round) updateEffects(s *snake) {
+func (r *Round) updateEffects(index int) {
+	s := &r.snakes[index]
 	var active [wire.Effect_CLEAR]bool
 	for _, t := range s.timers {
 		active[t.effect] = true
 	}
 	v := r.settings.Values
-	s.radius = r.diameter / 2
+	radius := r.diameter / 2
 	if active[wire.Effect_LARGER] != active[wire.Effect_SMALLER] {
 		if active[wire.Effect_LARGER] {
-			s.radius *= v["largerFactor"]
+			radius *= v["largerFactor"]
 		} else {
-			s.radius *= v["smallerFactor"]
+			radius *= v["smallerFactor"]
 		}
 	}
+	if radius > s.radius {
+		r.field.extendNeck(index, s.pos, radius)
+	}
+	s.radius = radius
 	s.speed = r.baseSpeed
 	if active[wire.Effect_FASTER] != active[wire.Effect_SLOWER] {
 		if active[wire.Effect_FASTER] {
@@ -78,7 +84,7 @@ func (r *Round) upkeep() bool {
 		})
 		if len(s.timers) != before {
 			radius, shield := s.radius, s.shield
-			r.updateEffects(s)
+			r.updateEffects(i)
 			if s.radius != radius || s.shield != shield {
 				check = true
 			}
