@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { on } from 'svelte/events';
   import { ArrowLeft, ArrowRight } from '@lucide/svelte';
   import type { Player } from '../wire/arena_pb';
   import type { Steer } from '../client';
@@ -29,6 +30,11 @@
     const side = x >= left.left && x < left.right ? 1 : x >= right.left && x < right.right ? 2 : 0;
     pointers.set(event.pointerId, inside ? side : 0);
     update();
+  }
+
+  // Chromium can defer socket updates while it waits for a native gesture.
+  function consumeTouches(node: HTMLDivElement) {
+    return on(node, 'touchstart', event => event.preventDefault(), { passive: false });
   }
 
   function start(event: PointerEvent) {
@@ -62,7 +68,7 @@
 <svelte:window onblur={clear} onresize={clear} />
 <svelte:document onvisibilitychange={() => { if (document.hidden) clear(); }} />
 
-<div bind:this={pads} role="group" aria-label="Steering" style:--player={colors[player.color]}
+<div bind:this={pads} {@attach consumeTouches} role="group" aria-label="Steering" style:--player={colors[player.color]}
   onpointermove={move} onpointerup={stop} onpointercancel={stop} onlostpointercapture={stop}
   oncontextmenu={event => event.preventDefault()}>
   {#each [1, 2] as side (side)}
@@ -74,9 +80,9 @@
 
 <style>
   div { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr;
-    gap: var(--size); pointer-events: none; touch-action: none; }
+    gap: var(--size); touch-action: none; }
   button { flex-direction: column; border-radius: 0; border: 0; padding: 0; background: transparent;
-    touch-action: none; pointer-events: auto; outline-offset: -4px; transition: none; }
+    touch-action: none; outline-offset: -4px; transition: none; }
   button + button { border-left: 1px solid var(--line); }
   button[aria-pressed=true], button[aria-pressed=true]:not(:disabled):hover { color: black; background: var(--player); }
 </style>

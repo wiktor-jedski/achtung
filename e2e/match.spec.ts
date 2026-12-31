@@ -296,6 +296,45 @@ test('a late player joins by match QR and enters next round with existing scores
     await expect(board.getByRole('listitem').filter({ hasText: 'Cam' })).toContainText('0');
   } finally { await late.close(); }
 });
+test('touch steering keeps receiving turns while a finger is down', async ({ page, browser, origin }) => {
+  const invite = await createRoom(page, origin);
+  const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+  try {
+    const cdp = await phone.context().newCDPSession(phone);
+    const connected = phone.waitForEvent('websocket');
+    await joinRoom(phone, invite, 'Touch');
+    const socket = await connected;
+    await addPlayer(phone, 'Phone');
+    await addPlayer(page, 'Keyboard', 'a', 's');
+    await readyPhone(phone, cdp);
+    await ready(page, 'a', 's');
+    await button(page, 'Start match').click();
+    await expect(phone.getByLabel('Game arena')).toBeVisible();
+
+    // Only the phone turns. Alternate sides to exclude the previous turn.
+    const left = await center(button(phone, 'Left'), 1), right = await center(button(phone, 'Right'), 1);
+    const delays: number[] = [];
+    for (const pad of [left, right, left, right, left]) {
+      const direction = pad === left ? -1 : 1;
+      const sent = socket.waitForEvent('framesent', ({ payload }) => {
+        if (typeof payload === 'string') return false;
+        const cmd = fromBinary(CommandSchema, payload);
+        return cmd.action === Action.STEER && (pad === left ? cmd.left : cmd.right);
+      }).then(() => performance.now());
+      const turned = socket.waitForEvent('framereceived', ({ payload }) => {
+        if (typeof payload === 'string') return false;
+        const frame = fromBinary(EventSchema, payload).frame;
+        return frame?.snakes.some(s => Math.sign(s.turn) === direction) ?? false;
+      }).then(() => performance.now());
+      await touch(cdp, 'touchStart', pad);
+      delays.push(await turned - await sent);
+      await touch(cdp, 'touchEnd');
+    }
+    // A native gesture wait stalls every press. Ignore isolated CI delays.
+    expect(delays.sort((a, b) => a - b)[2]).toBeLessThan(75);
+  } finally { await phone.close(); }
+});
+
 for (const mode of ['Touch', 'Controller']) {
   test(`${mode} confirms with two fingers and sends held, sliding and released input`, async ({ page, browser, origin }) => {
     const invite = await createRoom(page, origin);
