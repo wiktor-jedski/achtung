@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Crown, LogOut, Menu, MonitorSmartphone, Play, Plus, SlidersHorizontal } from '@lucide/svelte';
+  import { Bot, Crown, LogOut, Menu, MonitorSmartphone, Play, Plus, SlidersHorizontal } from '@lucide/svelte';
   import HowToPlay from '../HowToPlay.svelte';
   import MatchMenu from '../play/MatchMenu.svelte';
   import { Action, Mode, Phase, type RoomState, type Rule } from '../wire/arena_pb';
@@ -8,7 +8,7 @@
   import Invite from './Invite.svelte';
   import PlayerRow from './PlayerRow.svelte';
   import Settings from './Settings.svelte';
-  import { needsKeys } from './helpers';
+  import { canStart, isComputer, needsKeys } from './helpers';
 
   let { room, device, rules, send }: {
     room: RoomState;
@@ -21,17 +21,18 @@
   const lobby = $derived(room.phase === Phase.LOBBY);
   const mode = $derived(room.devices.find(d => d.id === device)!.mode);
   const local = $derived(room.players.find(p => p.device === device));
-  const canAdd = $derived(room.players.length < 8 && (!local || (lobby && mode === Mode.KEYBOARD)));
-  const canStart = $derived(!room.players.some(p => needsKeys(p, room)) &&
-    room.players.filter(p => room.devices.some(d => d.id === p.device && d.connected)).length >= 2);
+  const space = $derived(room.players.length < 8);
+  const canAdd = $derived(space && (!local || (lobby && mode === Mode.KEYBOARD)));
+  const canAddComputer = $derived(host && lobby && space &&
+    room.players.reduce((count, p) => count + Number(isComputer(p)), 0) < 7);
   let page = $state<'room' | 'devices' | 'settings'>('room');
-  let adding = $state(false);
+  let adding = $state<Action>();
   let closing = $state(false);
   let menu = $state(false);
 
-  function add() {
-    adding = true;
-    send({ action: Action.ADD }).catch(() => {}).finally(() => { adding = false; });
+  function add(action: Action.ADD | Action.ADD_COMPUTER) {
+    adding = action;
+    send({ action }).catch(() => {}).finally(() => { adding = undefined; });
   }
 
   function open(next: typeof page) {
@@ -69,7 +70,7 @@
     <main class={{ late: !lobby }}>
       <section aria-label="Players">
         {#if host && lobby}
-          <button class="primary start" disabled={!canStart} onclick={() => send({ action: Action.START }).catch(() => {})}>
+          <button class="primary start" disabled={!canStart(room)} onclick={() => send({ action: Action.START }).catch(() => {})}>
             <Play size={16} fill="currentColor"/> Start match
           </button>
         {:else if !lobby && local && !needsKeys(local, room)}
@@ -79,18 +80,28 @@
         {/if}
         <div class="heading">
           <h2>Players <span>{room.players.length}/8</span></h2>
-          {#if canAdd}
-            <button class="icon add" aria-label="Add player" title="Add player" disabled={adding} onclick={add}>
-              <Plus size={23} strokeWidth={2.25}/>
-            </button>
-          {/if}
+          <div class="tools">
+            {#if canAdd}
+              <button class="icon add" aria-label="Add player" title="Add player"
+                disabled={adding !== undefined} onclick={() => add(Action.ADD)}>
+                <Plus size={23} strokeWidth={2.25}/>
+              </button>
+            {/if}
+            {#if canAddComputer}
+              <button class="computer" aria-label="Add computer" title="Add computer"
+                disabled={adding !== undefined} onclick={() => add(Action.ADD_COMPUTER)}>
+                <Bot size={18}/> Computer
+                <span class="plus"><Plus size={15}/></span>
+              </button>
+            {/if}
+          </div>
         </div>
         {#if mode === Mode.KEYBOARD && local}
           <div class="columns" aria-hidden="true"><span>Left</span><span>Right</span></div>
         {/if}
         <ul>
           {#each room.players as player (player.id)}
-            <PlayerRow {room} {player} {device} {send} autoBind={adding} />
+            <PlayerRow {room} {player} {device} {send} autoBind={adding === Action.ADD} />
           {/each}
         </ul>
       </section>
@@ -131,11 +142,14 @@
   main.late { display: block; max-width: 620px; margin: auto; }
   section { min-width: 0; container-type: inline-size; --keys: clamp(180px, 42cqw, 245px); }
   .start { margin-bottom: clamp(1rem, 3vw, 2rem); }
-  .heading { justify-content: space-between; gap: .5rem; margin-bottom: .7rem; }
+  .heading { justify-content: space-between; flex-wrap: wrap; gap: .4rem .5rem; margin-bottom: .7rem; }
+  .tools { display: flex; align-items: center; gap: .35rem; margin-left: auto; }
   h2 { font-size: clamp(1.3rem, 3vw, 1.75rem); line-height: 1.2; letter-spacing: -.05em; font-weight: 810; }
   h2 span { color: var(--muted); font-size: 1rem; letter-spacing: 0; font-weight: 540; margin-left: .3rem; }
   .add { border-color: var(--accent); background: transparent; color: var(--accent); }
   .add:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: var(--accent); }
+  .computer { gap: .35rem; padding-inline: .65rem; font-size: .88rem; }
+  .plus { display: inline-flex; color: var(--accent); }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; width: var(--keys); margin: 0 calc(44px + .4rem) .4rem auto;
     text-align: center; font-size: .8rem; color: var(--muted); }
   ul { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
@@ -145,7 +159,8 @@
   aside p { font-size: .87rem; margin-block: 1rem .5rem; }
   .close { margin: .75rem 0 0 -.85rem; }
   @container (max-width: 440px) {
-    .columns { display: none; }
+    .columns, .plus { display: none; }
+    .computer { padding-inline: .45rem; gap: .25rem; font-size: .82rem; }
   }
   @media (max-width: 800px) {
     main { grid-template-columns: 1fr; }

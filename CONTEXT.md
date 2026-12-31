@@ -16,6 +16,10 @@ _Avoid_: Player
 
 _Avoid_: Device, snake
 
+**Computer player**: A competitor that steers its own snake without a device.
+
+_Avoid_: Computer device, observer
+
 **Host**: The participant who controls the room and its settings.
 
 _Avoid_: Server

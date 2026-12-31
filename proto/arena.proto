@@ -24,6 +24,7 @@ enum Action {
   LEAVE = 16;
   CLOSE = 17;
   SYNC = 18;
+  ADD_COMPUTER = 19;
 }
 
 enum Mode {
@@ -85,7 +86,7 @@ message Command {
   Mode mode = 5;
   uint32 player = 6;
   uint32 device = 7;
-  // ADD assigns defaults. EDIT changes only non-empty fields.
+  // ADD and ADD_COMPUTER assign defaults. EDIT changes only non-empty fields.
   string name = 8;
   // 1..8; zero picks a free color on ADD and keeps the color on EDIT.
   uint32 color = 9;
@@ -110,6 +111,7 @@ message Device {
 
 message Player {
   uint32 id = 1;
+  // Device IDs start at one. Zero identifies a computer player.
   uint32 device = 2;
   string name = 3;
   uint32 color = 4;

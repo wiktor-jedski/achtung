@@ -68,19 +68,30 @@ func (r *Round) settle() {
 // Step turns once, then sweeps the resulting straight paths in event order.
 func (r *Round) Step(inputs []Input) Result {
 	warm := r.tick < r.warmup
+	if i := int(r.tick % reaction); i < len(r.snakes) {
+		s := &r.snakes[i]
+		if s.Computer && s.alive {
+			s.held = r.steer(i)
+		}
+	}
 	for i := range r.snakes {
 		s := &r.snakes[i]
 		if !s.alive {
 			continue
 		}
+		rate := r.turnRate
+		if s.reversed {
+			rate = -rate
+		}
 		s.turn = 0
-		for _, in := range inputs {
-			if in.Player == s.ID {
-				s.ack, s.turn = in.Seq, float64(in.Turn)*r.turnRate
-				if s.reversed {
-					s.turn = -s.turn
+		if s.Computer {
+			s.turn = float64(s.held) * rate
+		} else {
+			for _, in := range inputs {
+				if in.Player == s.ID {
+					s.ack, s.turn = in.Seq, float64(in.Turn)*rate
+					break
 				}
-				break
 			}
 		}
 		s.angle = math.Remainder(s.angle+s.turn*step, 2*math.Pi)

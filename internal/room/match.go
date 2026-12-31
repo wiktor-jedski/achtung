@@ -28,7 +28,7 @@ func (c *control) steer(cmd *wire.Command) {
 
 func (r *Room) clearControls(device uint32) {
 	for _, p := range r.state.Players {
-		if device == 0 || p.Device == device {
+		if p.Device != noDevice && (device == 0 || p.Device == device) {
 			*r.controls[p.Id] = control{}
 		}
 	}
@@ -55,14 +55,14 @@ func (r *Room) clearRound() {
 	for i := len(r.state.Players) - 1; i >= 0; i-- {
 		p := r.state.Players[i]
 		p.Alive = false
-		if r.sessions[p.Device] == nil {
+		if p.Device != noDevice && r.sessions[p.Device] == nil {
 			r.removePlayer(p)
 		}
 	}
 }
 
 func (r *Room) tryNextRound() {
-	if r.state.Phase == wire.Phase_WAITING && !r.state.Paused && r.connectedPlayers() >= 2 {
+	if r.state.Phase == wire.Phase_WAITING && !r.state.Paused && r.canStartRound() {
 		r.startRound()
 	}
 }
@@ -78,11 +78,12 @@ func (r *Room) startRound() {
 	var entrants [maxPlayers]game.Entrant
 	n := 0
 	for _, p := range s.Players {
-		if !r.sessions[p.Device].controlsComplete(p) {
+		computer := p.Device == noDevice
+		if !computer && !r.sessions[p.Device].controlsComplete(p) {
 			continue
 		}
 		p.Alive, p.Pending = true, false
-		entrants[n] = game.Entrant{ID: p.Id, Color: p.Color}
+		entrants[n] = game.Entrant{ID: p.Id, Color: p.Color, Computer: computer}
 		n++
 	}
 	r.round = game.New(s.Settings, r.seed, entrants[:n])
@@ -99,7 +100,7 @@ func (r *Room) Step() {
 	var inputs [maxPlayers]game.Input
 	n := 0
 	for _, p := range s.Players {
-		if !p.Alive {
+		if !p.Alive || p.Device == noDevice {
 			continue
 		}
 		c := r.controls[p.Id]
@@ -203,7 +204,7 @@ func (r *Room) finishResult() {
 		}
 		return
 	}
-	if r.connectedPlayers() >= 2 {
+	if r.canStartRound() {
 		r.startRound()
 		return
 	}

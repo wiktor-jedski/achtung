@@ -15,7 +15,7 @@ type start struct{ x, y, angle float64 }
 func scenario(settings *wire.Settings, starts ...start) *Round {
 	players := make([]Entrant, len(starts))
 	for i := range players {
-		players[i] = Entrant{uint32(i + 1), uint32(i + 1)}
+		players[i] = Entrant{uint32(i + 1), uint32(i + 1), false}
 	}
 	r := New(settings, 23, players)
 	for range uint32(settings.Values["warmup"])*Hz - 1 {

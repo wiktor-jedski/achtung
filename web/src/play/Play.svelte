@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { Menu, RotateCw, Trophy, WifiOff } from '@lucide/svelte';
+  import { Bot, Menu, RotateCw, Trophy, WifiOff } from '@lucide/svelte';
   import type { Arena } from '../arena/arena';
   import type { Send, Steer } from '../client';
   import { colors, colorNames } from '../palette';
   import { Action, Mode, Phase, type Player, type RoomState } from '../wire/arena_pb';
+  import { isComputer, isConnected } from '../lobby/helpers';
   import MatchMenu from './MatchMenu.svelte';
   import Steering from './Steering.svelte';
 
@@ -69,11 +70,14 @@
     {/if}
     <ol>
       {#each standings as player (player.id)}
-        {const offline = $derived(!room.devices.some(d => d.id === player.device && d.connected))}
+        {const offline = $derived(!isConnected(player, room))}
         {const out = $derived(!final && !waiting && !player.alive && !player.pending)}
         <li class={{out}}>
           <span class="swatch" role="img" aria-label={colorNames[player.color]} style:background={colors[player.color]}></span>
           <span class="name">{player.name}</span>
+          {#if isComputer(player)}
+            <span class="computer" role="img" aria-label="Computer" title="Computer"><Bot size={14} aria-hidden="true"/></span>
+          {/if}
           {#if offline}<span role="img" aria-label="Disconnected" title="Disconnected"><WifiOff size={16}/></span>{/if}
           {#if player.pending}<small>Next round</small>{:else if out}<small>Out</small>{/if}
           <b>{player.score}</b>
@@ -172,7 +176,8 @@
   canvas, .replacement, button.toggle { position: absolute; width: var(--size); height: var(--size); touch-action: none; }
   canvas { background: black; }
   .concealed { visibility: hidden; }
-  aside { position: absolute; right: 0; width: var(--rail); padding: 0 clamp(8px, 1.5vw, 24px); max-height: 100%; overflow: auto; }
+  aside { position: absolute; right: 0; width: var(--rail); padding: 0 clamp(8px, 1.5vw, 24px); max-height: 100%; overflow: auto;
+    container-type: inline-size; }
   .board { width: 100%; text-align: left; }
   strong { display: block; font-size: clamp(1.05rem, 1.65vw, 1.55rem); letter-spacing: -.035em; }
   p, small { color: var(--muted); margin: 0; }
@@ -181,6 +186,18 @@
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
   li b { font-size: 1.2em; }
   .swatch { width: .75rem; height: .75rem; border-radius: 50%; flex-shrink: 0; }
+  .computer { display: inline-flex; flex-shrink: 0; color: var(--muted); }
+  @container (max-width: 180px) {
+    li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0 .25rem; padding-block: .25rem; }
+    li small { grid-area: 2 / 2 / 3 / -1; }
+    li b { grid-area: 1 / 4; }
+  }
+  @container (max-width: 110px) {
+    li { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .name { grid-area: 1 / 2 / 2 / -1; }
+    li b { grid-area: 2 / 3; }
+    li small { grid-area: 2 / 2; overflow-wrap: anywhere; }
+  }
   .out { color: var(--muted); }
   .out .name { font-weight: 400; }
   .summary { width: min(100%, 30rem); max-height: 100%; padding: 2rem 1rem; text-align: center;

@@ -343,6 +343,32 @@ func TestReplayEndResultAndDeadTrails(t *testing.T) {
 	t.Fatal("no round preserved both a winner and dead players' trails")
 }
 
+func TestReplayComputersAvoidClosedWallsWithoutControls(t *testing.T) {
+	t.Parallel()
+	s := rules.Defaults()
+	s.Pickups = false
+	s.Values["warmup"], s.Values["crossing"] = 1, 4
+	players := []game.Entrant{{ID: 17, Color: 3, Computer: true}, {ID: 42, Color: 5, Computer: true}}
+	forged := []game.Input{{Player: 17, Turn: 1, Seq: 9}, {Player: 42, Turn: -1, Seq: 8}}
+	// Allow for unlucky starts. Six live seconds exceed a field diagonal;
+	// neither head can survive by coasting from its warm-up pose.
+	for seed := range uint64(16) {
+		a, b := game.New(s, seed, players), game.New(s, seed, players)
+		for range 7 * game.Hz {
+			if a.Step(nil) != b.Step(forged) {
+				t.Fatalf("seed %d: client input changed the outcome", seed)
+			}
+		}
+		if !proto.Equal(a.Frame(true), b.Frame(true)) {
+			t.Fatalf("seed %d: client input changed computer paths", seed)
+		}
+		if a.Alive(17) && a.Alive(42) {
+			return
+		}
+	}
+	t.Fatal("no pair of computers steered clear of the walls and trails")
+}
+
 func BenchmarkRound(b *testing.B) {
 	s := rules.Defaults()
 	var players [8]game.Entrant

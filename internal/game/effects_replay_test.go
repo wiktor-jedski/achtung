@@ -17,7 +17,7 @@ func effectLanes() *Round {
 	v["fasterSeconds"], v["slowerSeconds"] = 1, 1
 	v["reverseSeconds"], v["openSeconds"], v["gapsSeconds"] = 1, 1, 1
 	v["gapWidth"], v["gapInterval"] = 1, 10
-	r := New(settings, 31, []Entrant{{15, 1}, {73, 2}, {29, 3}})
+	r := New(settings, 31, []Entrant{{15, 1, false}, {73, 2, false}, {29, 3, false}})
 	for range Hz {
 		r.Step(nil)
 	}
@@ -113,7 +113,7 @@ func TestBlockedSpawnWaitsForNextSlot(t *testing.T) {
 	v["firstSpawn"], v["spawnInterval"] = 1, 1
 	players := make([]Entrant, 8)
 	for i := range players {
-		players[i] = Entrant{uint32(i + 1), uint32(i + 1)}
+		players[i] = Entrant{uint32(i + 1), uint32(i + 1), false}
 	}
 	r := New(settings, 42, players)
 	for range Hz {

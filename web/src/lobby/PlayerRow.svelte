@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ArrowLeft, ArrowRight, Check, WifiOff, X } from '@lucide/svelte';
-  import { Action, Mode, type Player, type RoomState } from '../wire/arena_pb';
+  import { ArrowLeft, ArrowRight, Bot, Check, WifiOff, X } from '@lucide/svelte';
+  import { Action, Mode, Phase, type Player, type RoomState } from '../wire/arena_pb';
   import { colors, colorNames } from '../palette';
   import type { Send } from '../client';
-  import { needsKeys, readableKey } from './helpers';
+  import { isComputer, needsKeys, readableKey } from './helpers';
 
   let { room, player, device, send, autoBind }: {
     room: RoomState;
@@ -17,8 +17,11 @@
   const sides = ['leftKey', 'rightKey'] as const;
   type Side = typeof sides[number];
   type Field = Side | 'name' | 'color';
+  const computer = $derived(isComputer(player));
+  const host = $derived(room.host === device);
   const owner = $derived(room.devices.find(d => d.id === player.device));
   const own = $derived(device === player.device);
+  const editable = $derived(own || (computer && host && room.phase === Phase.LOBBY));
   const keyboard = $derived(own && owner?.mode === Mode.KEYBOARD);
   const rowId = $props.id();
   const buttons: Partial<Record<Side, HTMLButtonElement>> = {};
@@ -86,7 +89,7 @@
 
 <li aria-label={player.name}>
   <div class="row">
-    {#if own}
+    {#if editable}
       <button class="quiet icon color" aria-label={`Color for ${player.name}`}
         title={colorNames[color]} popovertarget={rowId}>
         <i style:--swatch={colors[color]}></i>
@@ -118,7 +121,9 @@
       <i title={colorNames[color]} style:--swatch={colors[color]}></i>
       <strong>{player.name}</strong>
     {/if}
-    {#if keyboard}
+    {#if computer}
+      <span class="computer" role="img" aria-label="Computer" title="Computer"><Bot size={18}/></span>
+    {:else if keyboard}
       <div class="keys">
         {#each sides as side (side)}
           {const code = $derived(pending[side] ?? player[side])}
@@ -137,7 +142,7 @@
     {:else if needsKeys(player, room)}
       <small>Missing keys</small>
     {/if}
-    {#if own || room.host === device}
+    {#if own || host}
       <button class="icon quiet remove" aria-label={`Remove ${player.name}`} title="Remove player"
         onclick={() => send({ action: Action.REMOVE, player: player.id }).catch(() => {})}><X size={19}/></button>
     {/if}
@@ -169,10 +174,11 @@
   .remove { grid-column: 4; color: var(--muted); }
   .remove:hover { color: var(--danger); }
   small { display: flex; align-items: center; gap: .3rem; color: var(--danger); }
+  .computer { display: inline-flex; color: var(--muted); padding-inline: .5rem; }
   p { color: var(--danger); font-size: .88rem; margin: .25rem 0 .25rem 3.5rem; }
   @container (max-width: 440px) {
-    .row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: .2rem; }
-    .remove { grid-area: 1 / 3; }
+    .row { gap: .2rem; }
+    .remove { grid-row: 1; }
     .keys, small { grid-column: 2 / -1; width: auto; }
     .keys :global(svg) { display: block; }
     small { grid-row: 2; padding-left: .5rem; }

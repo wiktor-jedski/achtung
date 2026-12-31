@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { ArrowLeft, Pause, Play, QrCode, X } from '@lucide/svelte';
   import Devices from '../lobby/Devices.svelte';
-  import { needsKeys } from '../lobby/helpers';
+  import { canStart } from '../lobby/helpers';
   import Invite from '../lobby/Invite.svelte';
   import type { Request, Send } from '../client';
   import { Action, Phase, type RoomState } from '../wire/arena_pb';
@@ -15,8 +15,6 @@
   } = $props();
   const host = $derived(room.host === device);
   const players = $derived(room.players.filter(p => host || p.device === device));
-  const connected = $derived(room.players.filter(p =>
-    !needsKeys(p, room) && room.devices.some(d => d.id === p.device && d.connected)).length);
   let panel = $state<'actions' | 'devices' | 'invite'>('actions');
   let confirmation = $state<{ label: string; message: string; command: Request }>();
   let cancel = $state<HTMLButtonElement>();
@@ -68,7 +66,7 @@
           {:else if !room.resumeSeconds}
             <button class="primary" onclick={() => run({action: Action.RESUME})}><Play size={18}/>Resume</button>
           {/if}
-          <button disabled={connected < 2} onclick={() => ask('Restart round', 'Restart this round and keep all scores?', Action.RESTART)}>
+          <button disabled={!canStart(room)} onclick={() => ask('Restart round', 'Restart this round and keep all scores?', Action.RESTART)}>
             Restart round
           </button>
         {/if}

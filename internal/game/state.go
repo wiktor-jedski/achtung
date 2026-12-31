@@ -15,7 +15,10 @@ const (
 	epsilon = 1e-12
 )
 
-type Entrant struct{ ID, Color uint32 }
+type Entrant struct {
+	ID, Color uint32
+	Computer  bool
+}
 type Input struct {
 	Player uint32
 	Turn   int
@@ -47,6 +50,7 @@ type snake struct {
 	pairs                                uint8
 	reversed, shield                     bool
 	timers                               []timer
+	held                                 int
 }
 
 type Round struct {

@@ -169,6 +169,65 @@ test('inline names and colors reach a guest who can take over and remove a playe
   } finally { await display.close(); }
 });
 
+test('a solo player can finish a match and remove the computer on rematch', async ({ page, origin }) => {
+  await createRoom(page, origin);
+  await configure(page);
+  await button(page, 'Add computer').click();
+  await expect(button(page, 'Remove Computer 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: /key for Computer/ })).toHaveCount(0);
+  const start = button(page, 'Start match');
+  await expect(start).toBeDisabled();
+  await addPlayer(page, 'Ari', 'a', 's');
+  await start.click();
+  const board = page.getByLabel('Scoreboard');
+  await expect(board).toContainText('Computer 1');
+  await expect(board.getByRole('img', { name: 'Computer', exact: true })).toBeVisible();
+  await expect(board.getByLabel('Disconnected')).toHaveCount(0);
+  await button(page, 'Open menu').click();
+  await expect(button(page, 'Restart round')).toBeEnabled();
+  await button(page, 'Close menu').click();
+  const final = page.getByRole('region', { name: 'Final standings' });
+  await expect(final).toBeVisible({ timeout: 15_000 });
+  await expect(final.getByRole('listitem').first().getByText('1', { exact: true })).toBeVisible();
+  await button(page, 'Rematch').click();
+  await expect(start).toBeEnabled();
+  await button(page, 'Remove Computer 1').click();
+  await expect(start).toBeDisabled();
+  await expect(button(page, 'Left key for Ari')).toHaveText('A');
+});
+
+test('a phone host can add a computer and transfer it to a keyboard host', async ({ origin, browser, page }) => {
+  const phone = await browser.newPage({ ...devices['Pixel 7'], viewport: { width: 844, height: 390 } });
+  try {
+    const invite = await createRoom(phone, origin);
+    await addPlayer(phone, 'Jo');
+    await expect(button(phone, 'Add player')).toHaveCount(0);
+    await button(phone, 'Add computer').tap();
+    await expect(button(phone, 'Start match')).toBeEnabled();
+    await joinRoom(page, invite);
+    await expect(button(page, 'Add computer')).toHaveCount(0);
+    await expect(button(page, 'Remove Computer 1')).toHaveCount(0);
+    await expect(page.getByText('Computer 1', { exact: true })).toBeVisible();
+    await addPlayer(page, 'Bo', 'j', 'k');
+    await button(phone, 'Devices').tap();
+    await button(phone, 'Make host').tap();
+    const row = page.getByRole('listitem', { name: 'Computer 1' });
+    await row.getByRole('textbox').fill('Rivet');
+    await row.getByRole('textbox').press('Enter');
+    await button(page, 'Color for Rivet').click();
+    await button(page, 'Lavender').click();
+    await button(phone, 'Back to room').tap();
+    const renamed = phone.getByRole('listitem', { name: 'Rivet' });
+    await expect(renamed.getByTitle('Lavender')).toBeVisible();
+    await expect(renamed.getByRole('img', { name: 'Computer', exact: true })).toBeVisible();
+    await expect(button(phone, 'Add computer')).toHaveCount(0);
+    await button(page, 'Start match').click();
+    await expect(page.getByLabel('Scoreboard').getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByLabel('Scoreboard')).toContainText('Rivet');
+    await expect(button(phone, 'Left')).toBeVisible();
+  } finally { await phone.close(); }
+});
+
 test('two browsers finish the same match, carry controls to a rematch and start again', async ({ page, browser, origin }) => {
   const invite = await createRoom(page, origin);
   const remote = await browser.newPage();

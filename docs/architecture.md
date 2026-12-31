@@ -98,6 +98,7 @@ flowchart LR
 - Limit admission and retire closed rooms.
 - Only the room owner changes its roster, host, scores and game state.
 - Check controls at match start. Admit late players only after setup.
+- The room owns computer players. They need no device or connection.
 - Publish rule limits from one server definition. Validate and freeze at start.
 - Apply held input or the latest tap before each step. Never wait for a socket.
 - Run at most four overdue steps. Report unused time, then drop it.
@@ -120,6 +121,7 @@ flowchart LR
 **Contract:** Start with entrants and a seed. One step advances 1/120 s of play.
 
 - Return ordered events and confirmed geometry. Do not read clocks or sockets.
+- Choose computer turns from the current arena. Use normal steering and hits.
 - Index trails by spatial hash. Sweep head disks along paths for exact contact.
 - Group contacts by time of impact. Apply pickups before tied eliminations.
 - Keep segment widths, gap offsets and overlap exemptions in round state.

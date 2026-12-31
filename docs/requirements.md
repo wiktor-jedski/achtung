@@ -38,6 +38,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Resource | Limit |
 | --- | --- |
 | Players | 8 per room, including up to 8 on one keyboard |
+| Computer players | Up to 7 of the 8 players. No device required. |
 | Touch players | 1 per phone or tablet |
 | Devices | 8 per room |
 | Rooms | 5 at once per server |
@@ -56,7 +57,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Verification | E2E: reject duplicate names and colors across devices. |
 
 - Start with no players. Select **+** to add a player before assigning keys.
-- Use 1–16 characters. Ignore case for uniqueness. Default to Player N.
+- Use 1–16 characters. Ignore case for uniqueness.
+- Default to Player N or Computer N. Mark computers in the lobby and scores.
 - Save the name on Enter or when the field loses focus.
 - Assign a free color. Save a selection immediately. Keep it through play.
 - Select **×** to remove a player.
@@ -73,6 +75,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - The creator hosts. Any participant can leave.
 - Host actions: configure, start, pause, restart, remove, transfer and close.
+- Only the host can add or edit computer players in the lobby.
+- Computer players stay in the room when the host changes.
 - A round restart preserves scores. A match reset clears them.
 
 ## REQ-005 — Match start
@@ -85,8 +89,9 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: block missing keys; no confirmation on rematch. |
 
-- Require a host start and at least two connected players.
-- All keyboard players need both keys. Touch players need no setup.
+- Only the host can start. Require two or more players ready to play.
+- Count computer players, but require at least one connected human player.
+- All keyboard players need both keys. Touch and computer players need no keys.
 - No confirmation is needed, even after settings changes or for a rematch.
 
 ## REQ-006 — Next-round entry
@@ -103,8 +108,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | --- | --- |
 | Setup completed during play | Stay in setup. Enter the next round at zero. |
 | Incomplete controls | Do not count the player or enter them in a round |
-| Fewer than 2 connected players | Finish and score, then wait |
-| Second player connects | Resume automatically; keep scores |
+| Fewer than 2 ready players or no human ready | Finish and score, then wait |
+| Enough players ready again | Resume automatically; keep scores |
 
 ## REQ-007 — Reconnection
 
@@ -245,6 +250,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 - Hold left to turn counterclockwise or right to turn clockwise without inertia.
 - Both or neither means straight. Speed changes leave the turn rate fixed.
 - Prefer held input. Otherwise keep only the latest short tap for one tick.
+- Computer players steer to avoid hazards. Apply the same rules to all snakes.
 
 ## REQ-015 — Trail geometry
 

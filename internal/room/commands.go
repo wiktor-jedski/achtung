@@ -22,13 +22,14 @@ func (r *Room) player(id uint32) *wire.Player {
 	return nil
 }
 
-func (r *Room) ownsPlayers(id uint32) bool {
+func (r *Room) playerCount(device uint32) int {
+	count := 0
 	for _, p := range r.state.Players {
-		if p.Device == id {
-			return true
+		if p.Device == device {
+			count++
 		}
 	}
-	return false
+	return count
 }
 
 func (r *Room) Command(device uint32, cmd *wire.Command, now time.Time) error {
@@ -55,7 +56,7 @@ func (r *Room) Command(device uint32, cmd *wire.Command, now time.Time) error {
 		}
 		r.activity()
 		return nil
-	case wire.Action_ADD, wire.Action_EDIT:
+	case wire.Action_ADD, wire.Action_ADD_COMPUTER, wire.Action_EDIT:
 		if err := r.setup(d, cmd); err != nil {
 			return err
 		}
@@ -102,18 +103,18 @@ func (r *Room) manage(cmd *wire.Command) error {
 		}
 		s.Settings = proto.CloneOf(cmd.Settings)
 	case wire.Action_START:
-		if s.Phase != wire.Phase_LOBBY || r.connectedPlayers() < 2 {
-			return errors.New("Start in the lobby with at least two connected players.")
+		if s.Phase != wire.Phase_LOBBY || !r.canStartRound() {
+			return errors.New("Start in the lobby with two players or more, including a connected human.")
 		}
 		for _, p := range s.Players {
-			if !r.sessions[p.Device].controlsComplete(p) {
+			if p.Device != noDevice && !r.sessions[p.Device].controlsComplete(p) {
 				return errors.New("Bind both keys for every keyboard player.")
 			}
 		}
 		r.startRound()
 	case wire.Action_RESTART:
-		if (r.round == nil && s.Phase != wire.Phase_WAITING) || r.connectedPlayers() < 2 {
-			return errors.New("Restart an active round with at least two connected players.")
+		if (r.round == nil && s.Phase != wire.Phase_WAITING) || !r.canStartRound() {
+			return errors.New("Restart with two players or more, including a connected human.")
 		}
 		r.clearControls(0)
 		r.startRound()
@@ -179,11 +180,13 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 	name, color := cmd.Name, cmd.Color
 	left, right := cmd.LeftKey, cmd.RightKey
 	var slot *wire.Player
+	owner := d.Id
 	if cmd.Action == wire.Action_EDIT {
 		slot = r.player(cmd.Player)
-		if slot == nil || slot.Device != d.Id || (r.state.Phase != wire.Phase_LOBBY && !slot.Pending) {
-			return errors.New("Edit only your own lobby or pending players.")
+		if slot == nil || (r.state.Phase != wire.Phase_LOBBY && !slot.Pending) {
+			return errors.New("Edit players in the lobby or before their first round.")
 		}
+		owner = slot.Device
 		if name == "" {
 			name = slot.Name
 		}
@@ -196,17 +199,35 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 		if right == "" {
 			right = slot.RightKey
 		}
-	} else {
+	} else if cmd.Action == wire.Action_ADD_COMPUTER {
+		owner = noDevice
+	}
+	if owner == noDevice {
+		if d.Id != r.state.Host || r.state.Phase != wire.Phase_LOBBY {
+			return errors.New("Only the host can set up computer players in the lobby.")
+		}
+	} else if owner != d.Id {
+		return errors.New("You can only edit your own players.")
+	}
+	if slot == nil {
 		if cmd.Player != 0 || len(r.state.Players) >= maxPlayers {
 			return errors.New("Cannot add a player.")
 		}
-		if d.Mode == wire.Mode_TOUCH && r.ownsPlayers(d.Id) {
+		if owner == noDevice {
+			if r.playerCount(noDevice) >= maxPlayers-1 {
+				return errors.New("Leave one slot for a human player.")
+			}
+		} else if d.Mode == wire.Mode_TOUCH && r.playerCount(owner) != 0 {
 			return errors.New("This device already has a player.")
 		}
 	}
 	if name == "" {
+		prefix := "Player"
+		if owner == noDevice {
+			prefix = "Computer"
+		}
 		for n := 1; ; n++ {
-			name = fmt.Sprintf("Player %d", n)
+			name = fmt.Sprintf("%s %d", prefix, n)
 			if !r.nameTaken(name, slot) {
 				break
 			}
@@ -220,7 +241,7 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 			return errors.New("That name is already in use.")
 		}
 	}
-	if d.Mode == wire.Mode_KEYBOARD {
+	if owner != noDevice && d.Mode == wire.Mode_KEYBOARD {
 		if !validKey(left) || !validKey(right) || left != "" && left == right {
 			return errors.New("Bind two different keys. Escape is reserved for the menu.")
 		}
@@ -233,7 +254,7 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 			continue
 		}
 		taken[p.Color] = true
-		if p.Device == d.Id && (keyUsed(left, p) || keyUsed(right, p)) {
+		if p.Device == owner && (keyUsed(left, p) || keyUsed(right, p)) {
 			return errors.New("That key is already in use on this keyboard.")
 		}
 	}
@@ -246,8 +267,10 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 	}
 	if slot == nil {
 		r.nextPlayer++
-		slot = &wire.Player{Id: r.nextPlayer, Device: d.Id, Pending: r.round != nil || r.state.Phase == wire.Phase_WAITING}
-		r.controls[slot.Id] = &control{}
+		slot = &wire.Player{Id: r.nextPlayer, Device: owner, Pending: r.round != nil || r.state.Phase == wire.Phase_WAITING}
+		if owner != noDevice {
+			r.controls[slot.Id] = &control{}
+		}
 		r.state.Players = append(r.state.Players, slot)
 	}
 	slot.Name, slot.Color, slot.LeftKey, slot.RightKey = name, color, left, right

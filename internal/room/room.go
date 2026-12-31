@@ -15,6 +15,7 @@ import (
 
 const (
 	maxPlayers     = 8
+	noDevice       = 0 // Computer players have no session.
 	recoveryWindow = 30 * time.Second
 	emptyLimit     = 5 * time.Minute
 	idleLimit      = 15 * time.Minute
@@ -143,14 +144,16 @@ func (d *session) controlsComplete(p *wire.Player) bool {
 	return d.Mode == wire.Mode_TOUCH || p.LeftKey != "" && p.RightKey != ""
 }
 
-func (r *Room) connectedPlayers() int {
-	count := 0
+func (r *Room) canStartRound() bool {
+	humans, computers := 0, 0
 	for _, p := range r.state.Players {
-		if d := r.sessions[p.Device]; d != nil && d.Connected && d.controlsComplete(p) {
-			count++
+		if p.Device == noDevice {
+			computers++
+		} else if d := r.sessions[p.Device]; d != nil && d.Connected && d.controlsComplete(p) {
+			humans++
 		}
 	}
-	return count
+	return humans > 0 && humans+computers >= 2
 }
 
 func (r *Room) removePlayer(p *wire.Player) {

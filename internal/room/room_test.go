@@ -123,6 +123,102 @@ func TestOwnersSetUpPlayersAndHostStartsWithNewSettings(t *testing.T) {
 	}
 }
 
+func TestComputerPlayersBelongToTheRoom(t *testing.T) {
+	t.Parallel()
+	g := newTable(t)
+	host := g.admit(wire.Mode_TOUCH).Device
+	guest := g.admit(wire.Mode_KEYBOARD).Device
+	g.send(host, &wire.Command{Action: wire.Action_ADD, Name: "computer 1"})
+	g.reject(guest, &wire.Command{Action: wire.Action_ADD_COMPUTER})
+	g.act(host, wire.Action_ADD_COMPUTER)
+	human, computer := g.State().Players[0], g.State().Players[1]
+	if computer.Device != 0 || computer.Name != "Computer 2" || computer.Color == human.Color {
+		t.Fatal("computer did not get a distinct identity without a device")
+	}
+	edit := &wire.Command{Action: wire.Action_EDIT, Player: computer.Id, Name: "Rivet", Color: 6}
+	g.reject(guest, edit)
+	g.reject(guest, &wire.Command{Action: wire.Action_REMOVE, Player: computer.Id})
+	g.reject(host, &wire.Command{Action: wire.Action_EDIT, Player: computer.Id, Color: human.Color})
+	g.send(host, &wire.Command{Action: wire.Action_TRANSFER, Device: guest})
+	g.reject(host, edit)
+	g.send(guest, edit)
+	g.reject(guest, &wire.Command{Action: wire.Action_EDIT, Player: computer.Id, LeftKey: "KeyA"})
+	g.reject(guest, &wire.Command{Action: wire.Action_ADD_COMPUTER, RightKey: "KeyD"})
+	g.act(guest, wire.Action_START)
+	g.reject(guest, &wire.Command{Action: wire.Action_ADD_COMPUTER})
+	g.reject(guest, &wire.Command{Action: wire.Action_EDIT, Player: computer.Id, Name: "Swap"})
+	g.reject(guest, &wire.Command{Action: wire.Action_STEER, Player: computer.Id, Left: true})
+	g.act(guest, wire.Action_RESTART)
+	g.act(guest, wire.Action_LEAVE)
+	if g.State().Host != host || !computer.Alive || computer.Name != "Rivet" || computer.Color != 6 {
+		t.Fatal("computer lost its identity or left with the host")
+	}
+	g.act(host, wire.Action_PAUSE)
+	g.act(host, wire.Action_RESET)
+	g.act(host, wire.Action_START)
+	g.send(host, &wire.Command{Action: wire.Action_REMOVE, Player: computer.Id})
+	if len(g.State().Players) != 1 || g.State().Winner != human.Id || human.Score != 1 {
+		t.Fatal("removing the computer did not award the last player the round")
+	}
+}
+
+func TestComputerPlayersLeaveSpaceForAHuman(t *testing.T) {
+	t.Parallel()
+	g := newTable(t)
+	host := g.admit(wire.Mode_KEYBOARD).Device
+	for range 7 {
+		g.act(host, wire.Action_ADD_COMPUTER)
+	}
+	g.reject(host, &wire.Command{Action: wire.Action_ADD_COMPUTER})
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	g.act(host, wire.Action_ADD)
+	g.reject(host, &wire.Command{Action: wire.Action_START})
+	g.send(host, &wire.Command{Action: wire.Action_EDIT, Player: g.State().Players[7].Id, LeftKey: "KeyA", RightKey: "KeyD"})
+	g.reject(host, &wire.Command{Action: wire.Action_ADD_COMPUTER})
+	g.act(host, wire.Action_START)
+	if len(g.Frame(true).Snakes) != 8 || len(g.State().Devices) != 1 {
+		t.Fatal("seven computers and one keyboard player did not share the arena")
+	}
+	for range 8 * game.Hz {
+		g.Step()
+		for _, snake := range g.Frame(false).Snakes {
+			if snake.Player != g.State().Players[7].Id && snake.Turn != 0 {
+				return
+			}
+		}
+	}
+	t.Fatal("all seven computers went straight without steering")
+}
+
+func TestComputersWaitForAConnectedHumanBetweenRounds(t *testing.T) {
+	t.Parallel()
+	g := newTable(t)
+	host := g.admit(wire.Mode_TOUCH)
+	settings := rules.Defaults()
+	settings.Pickups = false
+	g.send(host.Device, &wire.Command{Action: wire.Action_CONFIGURE, Settings: settings})
+	g.act(host.Device, wire.Action_ADD)
+	g.act(host.Device, wire.Action_ADD_COMPUTER)
+	g.act(host.Device, wire.Action_ADD_COMPUTER)
+	g.act(host.Device, wire.Action_START)
+	g.Disconnect(host.Device, g.now)
+	for range 90 * game.Hz {
+		if !g.Running() || g.State().Round > 1 {
+			break
+		}
+		g.Step()
+	}
+	if g.State().Phase != wire.Phase_WAITING || g.State().Round != 1 {
+		t.Fatal("computers did not finish their round and wait for a human")
+	}
+	if _, err := g.recover(host); err != nil {
+		t.Fatal(err)
+	}
+	if g.State().Round != 2 || len(g.Frame(true).Snakes) != 3 {
+		t.Fatal("the human could not rejoin both computers")
+	}
+}
+
 func TestStartRequiresEverySlotToHaveControls(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
