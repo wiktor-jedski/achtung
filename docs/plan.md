@@ -4,7 +4,7 @@ Done means a push can deliver a playable match at `achtung.jedski.pl`.
 
 A push starts a release. The owner approves deployment in `infra-vps`.
 
-[Requirements](../requirements.md) · [Architecture](../architecture.md)
+[Requirements](requirements.md) · [Architecture](architecture.md)
 
 ## Work in parallel
 

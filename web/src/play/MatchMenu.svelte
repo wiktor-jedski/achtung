@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { Pause, Play, X } from '@lucide/svelte';
+  import { ArrowLeft, Pause, Play, QrCode, X } from '@lucide/svelte';
   import Devices from '../lobby/Devices.svelte';
+  import Invite from '../lobby/Invite.svelte';
   import type { Request, Send } from '../client';
   import { Action, Phase, type RoomState } from '../wire/arena_pb';
 
@@ -14,7 +15,7 @@
   const host = $derived(room.host === device);
   const players = $derived(room.players.filter(p => host || p.device === device));
   const connected = $derived(room.players.filter(p => room.devices.some(d => d.id === p.device && d.connected)).length);
-  let devices = $state(false);
+  let panel = $state<'actions' | 'devices' | 'invite'>('actions');
   let confirmation = $state<{ label: string; message: string; command: Request }>();
   let cancel = $state<HTMLButtonElement>();
 
@@ -37,7 +38,12 @@
 
 <dialog {@attach modal} oncancel={close} aria-label="Match menu">
   <header>
-    <h2>Menu</h2>
+    {#if panel === 'invite'}
+      <button class="quiet icon" aria-label="Back to menu" onclick={() => panel = 'actions'}><ArrowLeft size={20}/></button>
+      <h2>Invite to room</h2>
+    {:else}
+      <h2>Menu</h2>
+    {/if}
     <button class="quiet icon" aria-label="Close menu" onclick={close}><X size={20}/></button>
   </header>
   {#if confirmation}
@@ -46,8 +52,10 @@
       <button bind:this={cancel} onclick={() => confirmation = undefined}>Cancel</button>
       <button class="danger" onclick={() => run(confirmation!.command)}>{confirmation.label}</button>
     </footer>
-  {:else if devices}
-    <Devices {room} {device} send={command => { close(); return send(command); }} close={() => devices = false} />
+  {:else if panel === 'devices'}
+    <Devices {room} {device} send={command => { close(); return send(command); }} close={() => panel = 'actions'} />
+  {:else if panel === 'invite'}
+    <Invite code={room.code} />
   {:else}
     <div class="actions">
       {#if room.paused}<strong>Paused{room.resumeSeconds ? `, resuming in ${room.resumeSeconds}` : ''}</strong>{/if}
@@ -63,8 +71,9 @@
           </button>
         {/if}
         <button onclick={() => ask('Reset match', 'Clear scores and return everyone to the lobby?', Action.RESET)}>Reset match</button>
-        <button onclick={() => devices = true}>Manage devices</button>
+        <button onclick={() => panel = 'devices'}>Manage devices</button>
       {/if}
+      <button onclick={() => panel = 'invite'}><QrCode size={18}/>Invite to room</button>
       {#if players.length}
         <details>
           <summary>Remove player</summary>

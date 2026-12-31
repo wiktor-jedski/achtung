@@ -261,8 +261,8 @@ test('a keyboard, remote player, viewer and WebGL-free phone share the result', 
     }
   } finally { await Promise.all([remote.close(), viewer.close(), withoutGL.close()]); }
 });
-test('a late player watches until the next round and keeps the existing scores', async ({ page, browser, origin }) => {
-  const invite = await createRoom(page, origin);
+test('a late player joins by match QR and enters next round with existing scores intact', async ({ page, browser, origin }) => {
+  await createRoom(page, origin);
   await addPlayer(page, 'Ari', 'a', 's');
   await button(page, 'Add another player').click();
   await addPlayer(page, 'Bo', 'j', 'k');
@@ -271,9 +271,13 @@ test('a late player watches until the next round and keeps the existing scores',
   await button(page, 'Start match').click();
   await button(page, 'Open menu').click();
   await button(page, 'Pause').click();
+  await button(page, 'Open menu').click();
+  await button(page, 'Invite to room').click();
   const late = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   try {
-    await joinRoom(late, invite, 'Touch');
+    await joinRoom(late, await scanInvitation(page), 'Touch');
+    await button(page, 'Back to menu').click();
+    await button(page, 'Close menu').click();
     await late.getByRole('textbox', { name: 'Name' }).fill('Cam');
     await button(late, 'Add player').click();
     await expect(late.getByRole('heading', { name: 'Paused' })).toBeVisible();
