@@ -29,6 +29,7 @@ You can use unit tests during development, but they should not be committed.
 Use E2E and integration tests for durable verification.
 Use `tdd` skill to understand how to write tests.
 Tautological tests are forbidden.
+Tests should be able to be natively run in parallel.
 
 ## Comments
 
