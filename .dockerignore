@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!main.go
+!internal/
+!proto/
+!buf.gen.yaml
+!package.json
+!package-lock.json
+!vite.config.ts
+!tsconfig.json
+!web/
+!licenses/
+internal/wire/*.pb.go
+internal/**/*_test.go
+web/src/wire/*_pb.ts

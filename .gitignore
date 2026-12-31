@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/bin/
+/test-results/
+/playwright-report/
+/.cache/
+/internal/wire/*.pb.go
+/web/src/wire/*_pb.ts

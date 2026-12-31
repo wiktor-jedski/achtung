@@ -1,0 +1,62 @@
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  --bg: #0b0c11;
+  --surface: #161821;
+  --raised: #282b38;
+  --line: #393d4a;
+  --fg: #fafafa;
+  --muted: #afb4c3;
+  --accent: #ffdb57;
+  --danger: #ff867d;
+  color-scheme: dark;
+  font: 16px/1.45 'Inter Variable', sans-serif;
+  font-synthesis: none;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+* { box-sizing: border-box; }
+body, h1, h2, h3 { margin: 0; }
+button, input, select { font: inherit; color: inherit; min-width: 0; }
+button, select, input:not([type='checkbox'], [type='radio'], [type='range']) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: .55rem .85rem;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  cursor: pointer;
+  font-weight: 650;
+  transition: background-color 100ms, border-color 100ms;
+  touch-action: manipulation;
+}
+button:not(:disabled):hover { background-color: var(--raised); border-color: var(--muted); }
+button.primary { background-color: var(--accent); color: #121211; border-color: transparent; }
+button.primary:not(:disabled):hover { background-color: #ffe580; border-color: transparent; }
+button.quiet { background: transparent; border-color: transparent; }
+button.quiet:not(:disabled):hover { border-color: transparent; }
+button.icon { width: 44px; padding: 0; flex-shrink: 0; }
+button.danger { color: var(--danger); }
+button:disabled, input:disabled, select:disabled { opacity: .52; cursor: not-allowed; }
+input { accent-color: var(--accent); }
+input::placeholder { color: var(--muted); }
+:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+a { color: var(--accent); }
+dialog { color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+dialog::backdrop { background: #000b; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

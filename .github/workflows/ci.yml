@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Verify the game
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read builder versions
+        id: versions
+        run: |
+          for tool in golang node; do
+            v=$(grep -oP "^FROM $tool:\\K[0-9.]+(?=-)" Dockerfile)
+            echo "$tool=$v" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.versions.outputs.golang }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+          cache: npm
+      - run: make generate
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: make lint test e2e
+
+  scan:
+    name: Scan pull request image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - &image
+        run: make image
+      - &smoke
+        run: bash scripts/verify-image.sh
+      - uses: &scan wiktor-jedski/infra-vps/.github/actions/images@2309bfd986080b5dac1f089c947c283b972bb185
+
+  publish:
+    name: Scan and publish the verified build
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    outputs:
+      refs: ${{ steps.images.outputs.refs }}
+    steps:
+      - *checkout
+      - *image
+      - *smoke
+      - id: images
+        uses: *scan
+        with:
+          username: &user ${{ vars.GHCR_USERNAME || github.repository_owner }}
+          token: ${{ secrets.GHCR_WRITE_TOKEN }}
+
+  pull:
+    name: Verify private pull by digest
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions: {}
+    steps:
+      - uses: wiktor-jedski/infra-vps/.github/actions/pull@2309bfd986080b5dac1f089c947c283b972bb185
+        with:
+          username: *user
+          token: ${{ secrets.GHCR_READ_TOKEN }}
+          refs: &refs ${{ needs.publish.outputs.refs }}
+
+  promote:
+    name: Propose the verified release
+    needs: [publish, pull]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: promotion
+    permissions: {}
+    steps:
+      - uses: wiktor-jedski/infra-vps/.github/actions/promote@2309bfd986080b5dac1f089c947c283b972bb185
+        with:
+          refs: *refs
+          client-id: ${{ vars.PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_PRIVATE_KEY }}

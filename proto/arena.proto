@@ -1,0 +1,198 @@
+syntax = "proto3";
+
+package achtung;
+option go_package = "github.com/wiktor-jedski/achtung/internal/wire";
+
+// A socket starts with CREATE, JOIN or RECOVER. Sequences increase per socket.
+enum Action {
+  INVALID = 0;
+  CREATE = 1;
+  JOIN = 2;
+  RECOVER = 3;
+  ROLE = 4;
+  ADD = 5;
+  EDIT = 6;
+  REMOVE = 7;
+  STEER = 8;
+  CONFIGURE = 9;
+  START = 10;
+  PAUSE = 11;
+  RESUME = 12;
+  RESTART = 13;
+  RESET = 14;
+  TRANSFER = 15;
+  LEAVE = 16;
+  CLOSE = 17;
+  SYNC = 18;
+}
+
+enum Mode {
+  SPECTATOR = 0;
+  KEYBOARD = 1;
+  TOUCH = 2;
+  CONTROLLER = 3;
+}
+
+enum Phase {
+  LOBBY = 0;
+  WARMUP = 1;
+  LIVE = 2;
+  RESULT = 3;
+  WAITING = 4;
+  FINAL = 5;
+}
+
+enum Effect {
+  NONE = 0;
+  LARGER = 1;
+  SMALLER = 2;
+  REVERSE = 3;
+  SHIELD = 4;
+  OPEN = 5;
+  FASTER = 6;
+  SLOWER = 7;
+  GAPS = 8;
+  CLEAR = 9;
+}
+
+enum Target {
+  PERSONAL = 0;
+  OPPONENTS = 1;
+  GLOBAL = 2;
+}
+
+message Rule {
+  string key = 1;
+  string label = 2;
+  double min = 3;
+  double max = 4;
+  double step = 5;
+  double initial = 6;
+  Effect effect = 7;
+}
+
+message Settings {
+  map<string, double> values = 1;
+  bool pickups = 2;
+  repeated Effect enabled = 3;
+}
+
+message Command {
+  uint32 seq = 1;
+  Action action = 2;
+  string code = 3;
+  string token = 4;
+  Mode mode = 5;
+  uint32 player = 6;
+  uint32 device = 7;
+  string name = 8;
+  // 1..8; zero requests an available color.
+  uint32 color = 9;
+  string left_key = 10;
+  string right_key = 11;
+  bool left = 12;
+  bool right = 13;
+  Settings settings = 14;
+}
+
+message Welcome {
+  uint32 device = 1;
+  string token = 2;
+  repeated Rule rules = 3;
+}
+
+message Device {
+  uint32 id = 1;
+  Mode mode = 2;
+  bool connected = 3;
+}
+
+message Player {
+  uint32 id = 1;
+  uint32 device = 2;
+  string name = 3;
+  uint32 color = 4;
+  uint32 score = 5;
+  bool ready = 6;
+  bool alive = 7;
+  bool pending = 8;
+  string left_key = 9;
+  string right_key = 10;
+}
+
+message RoomState {
+  string code = 1;
+  uint32 host = 2;
+  repeated Device devices = 3;
+  repeated Player players = 4;
+  Settings settings = 5;
+  Phase phase = 6;
+  uint32 round = 7;
+  bool paused = 8;
+  uint32 resume_seconds = 9;
+  uint32 seconds = 10;
+  uint32 winner = 11;
+  uint32 idle_seconds = 12;
+}
+
+// World: unit square, top-left origin, +y down. Time: 120 ticks per second.
+// Headings are clockwise radians from +x. Rates use seconds, not ticks.
+message Timer {
+  Effect effect = 1;
+  Target target = 2;
+  uint32 remaining = 3;
+  uint32 duration = 4;
+}
+
+message Snake {
+  uint32 player = 1;
+  float x = 2;
+  float y = 3;
+  float angle = 4;
+  float radius = 5;
+  float speed = 6;
+  float turn = 7;
+  bool reversed = 8;
+  bool protected = 9;
+  uint32 ack = 10;
+  repeated Timer timers = 11;
+}
+
+message Segment {
+  uint32 color = 1;
+  float x = 2;
+  float y = 3;
+  float end_x = 4;
+  float end_y = 5;
+  float radius = 6;
+}
+
+message Pickup {
+  Effect effect = 1;
+  Target target = 2;
+  float x = 3;
+  float y = 4;
+  float radius = 5;
+  uint32 remaining = 6;
+}
+
+// Only live heads. Replace dynamic data; append trails unless replace is set.
+message Frame {
+  uint32 round = 1;
+  uint32 tick = 2;
+  bool replace = 3;
+  bool open = 4;
+  repeated Snake snakes = 5;
+  repeated Segment trails = 6;
+  repeated Pickup pickups = 7;
+}
+
+// Reliable control events and replaceable arena updates share a socket.
+message Event {
+  uint32 seq = 1;
+  string error = 2;
+  Welcome welcome = 3;
+  RoomState room = 4;
+  Frame frame = 5;
+  string closed = 6;
+}
