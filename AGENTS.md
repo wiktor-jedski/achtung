@@ -18,6 +18,22 @@ State blockers.
 
 ### Formatters
 
+## Planning sources
+
+- Domain terms: [Glossary](CONTEXT.md)
+- Design rules: [Requirements](docs/requirements.md)
+- Architecture: [Architecture](docs/architecture.md)
+- Phase plan: [Phase plan](docs/implementation/phase-plan.md)
+- Task list: [Task list](docs/implementation/task-list.md)
+- Open items: [Open items](docs/implementation/open-items.md)
+
+- Use `docs/implementation/tasks/{ID}.md` for each task's details.
+- Create the task directory when needed. Use integer IDs in ascending order.
+- List only IDs, architecture references, status and dependencies.
+- Use `OPEN`, `PREPARED` or `PASSED`. Leave empty dependencies blank.
+- Plan one named phase at a time. Never assign owner-only actions to agents.
+- Run independent tasks in parallel. Give each write area one owner.
+
 ## Implementation
 
 Follow the separation of responsibilities.
