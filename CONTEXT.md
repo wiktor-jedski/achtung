@@ -57,3 +57,21 @@ _Avoid_: Connection status
 **Round exclusion**: No entry to the next round after a missed reconnection.
 
 _Avoid_: Immediate elimination
+
+## Trail geometry
+
+**Normal head diameter**: The head diameter before size effects apply.
+
+_Avoid_: Current head diameter
+
+**Gap width**: The clear opening between the rounded ends of a trail.
+
+_Avoid_: Distance without drawing
+
+**Gap interval**: The distance along the path from one gap start to the next.
+
+_Avoid_: Time between gaps
+
+**Solid segment**: The part of a trail between two gaps.
+
+_Avoid_: Gap interval
