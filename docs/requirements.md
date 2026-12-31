@@ -20,6 +20,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: code, link and QR admit guests to the same room. |
 
+- Create a room in one step. Do not offer a choice of controls.
 - No password or directory. Use a unique random code from `[a-hj-np-z2-9]{6}`.
 - Accept either case. Show lowercase codes in the room, links and QR codes.
 - The link and QR code use `https://achtung.jedski.pl/r/{code}`.
@@ -32,17 +33,17 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | --- | --- |
 | Type | Behavior |
 | Status | Active |
-| Verification | E2E: fill each role and reject the first excess admission. |
+| Verification | Integration: reject the ninth device and ninth player. |
 
-| Role | Limit |
+| Resource | Limit |
 | --- | --- |
 | Players | 8 per room, including up to 8 on one keyboard |
 | Touch players | 1 per phone or tablet |
-| Spectator devices | 8, including a display-only host |
+| Devices | 8 per room |
 | Rooms | 5 at once per server |
 
-- Default to Keyboard on computers and Touch on phones. Offer Watch at entry.
-- Elimination does not turn a player device into a spectator device.
+- Use keyboard controls on computers and touch controls on phones and tablets.
+- Do not admit spectators.
 
 ## REQ-003 — Player identity
 
@@ -70,7 +71,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Status | Active |
 | Verification | E2E: only the new host can manage after a transfer. |
 
-- The creator hosts and need not play. Any participant can leave.
+- The creator hosts. Any participant can leave.
 - Host actions: configure, start, pause, restart, remove, transfer and close.
 - A round restart preserves scores. A match reset clears them.
 
@@ -100,7 +101,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 | Condition | Result |
 | --- | --- |
-| Setup completed during play | Spectate until next round; enter at zero |
+| Setup completed during play | Stay in setup. Enter the next round at zero. |
 | Incomplete controls | Do not count the player or enter them in a round |
 | Fewer than 2 connected players | Finish and score, then wait |
 | Second player connects | Resume automatically; keep scores |
@@ -117,8 +118,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - Restore all local slots, scores, live controls and retained host rights.
 - No revival. Explicit exit or closure ends the session at once.
-- At host expiry, transfer rights to the longest-connected player device.
-- Otherwise choose a connected spectator. Do not restore transferred rights.
+- At host expiry, transfer rights to the longest-connected device.
+- Do not restore transferred rights.
 
 ## REQ-008 — Disconnected players
 
@@ -178,7 +179,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Verification | Touch: hold, slide, dual touch and release beside the arena. |
 
 - Use the side areas beside the arena.
-- Highlight held zones in the player color. Block scroll, zoom and selection.
+- Ring each pressed arrow in the player color. Keep the side areas unlit.
+- Block scroll, zoom and selection.
 - Prompt for rotation in portrait. Keep setup usable in either orientation.
 
 ## REQ-012 — Match settings
@@ -422,7 +424,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 ## REQ-026 — Scoreboard
 
-**Statement:** The app shall show standings according to the device and role.
+**Statement:** The app shall show standings according to the device and play.
 
 | Attribute | Value |
 | --- | --- |
@@ -432,7 +434,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - Desktop: place scores on the right. Show name, color, points and win rules.
 - Show the round number. Dim eliminated players. Sort only between rounds.
-- Mobile: hide scores in play. Eliminated players or viewers can tap the arena.
+- Mobile: hide scores in play. Eliminated players can tap the arena for scores.
 - Replace the arena with scores until the next tap or warm-up.
 
 ## REQ-027 — Accessible colors
@@ -468,6 +470,7 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 - Use the title **Achtung, der Klon!** Create original SVG art and symbols.
 - Offer **How to play** on the home screen and in the lobby.
 - Show the Self, Others and All colors and a short label for each pickup icon.
+- Use an eraser for Clear all trails in the arena and the guide.
 - Only Lucide UI icons and unmodified Inter fonts are third-party artwork.
 - Serve their notices, including Feather, at `/licenses`. Generate QR locally.
 
@@ -483,7 +486,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 
 - Use feature detection, not browser names. Other engines are best effort.
 - Require modules, binary WebSockets, Pointer Events and sessionStorage.
-- Require WebGL 2 on every device. Name any missing required capability.
+- Require WebGL 2 on every device and touch input on phones and tablets.
+- Name any missing required capability.
 
 ## REQ-030 — Game authority
 
@@ -522,11 +526,12 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | --- | --- |
 | Type | Quality (Reliability) |
 | Status | Active |
-| Verification | Load: one viewer recovers without stalling other devices. |
+| Verification | Load: one player recovers without stalling other devices. |
 
-- Send full state on join or recovery. Send only new segments for trail updates.
+- Send arena updates only to devices with a player in the current round.
+- Include eliminated players. Exclude devices that wait for their first round.
+- Send a snapshot at entry or recovery. Then send only new trail segments.
 - Replace stale queued updates with a snapshot. Disconnect if recovery fails.
-- Send arena updates to all devices, including phones and spectators.
 
 ## REQ-033 — Traffic controls
 
@@ -589,8 +594,8 @@ Use the [glossary](../CONTEXT.md) for game terms and player roles.
 | Condition | Value |
 | --- | --- |
 | Environment | Production image on the VPS under K3s |
-| Participants | 5 rooms with 8 players and 8 viewers each |
-| Connections | 80, one per participant |
+| Participants | 5 rooms with 8 players each |
+| Connections | 40, one per player |
 | Simulation and broadcast | 120 Hz and 60 Hz |
 | Inputs | 4 changes per player per second |
 | Rules | Defaults, pickups enabled, automatic rematches |

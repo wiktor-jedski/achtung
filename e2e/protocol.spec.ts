@@ -60,12 +60,16 @@ test('a TypeScript guest exchanges room settings and rejects conflicting identit
 test('five full room slots still allow guests to join an existing room', async ({ origin }) => {
   const sockets = await Promise.all(Array.from({ length: 6 }, () => connect(origin)));
   try {
-    expect((await sockets[5].command({ action: Action.CREATE, code: 'ABCDEF' })).error).not.toBe('');
-    expect((await sockets[5].command({ action: Action.CREATE, token: 'wrong' })).error).not.toBe('');
-    const rooms = await Promise.all(sockets.slice(0, 5).map(s => s.command({ action: Action.CREATE })));
+    const createRoom = { action: Action.CREATE, mode: Mode.KEYBOARD };
+    expect((await sockets[0].command({ ...createRoom, code: 'ABCDEF' })).error).not.toBe('');
+    expect((await sockets[1].command({ ...createRoom, token: 'wrong' })).error).not.toBe('');
+    expect((await sockets[2].command({ action: Action.CREATE })).error).not.toBe('');
+    const rooms = await Promise.all(sockets.slice(0, 5).map(s => s.command(createRoom)));
     expect(new Set(rooms.map(r => r.room?.code)).size).toBe(5);
-    expect((await sockets[5].command({ action: Action.CREATE })).error).toMatch(/rooms/i);
-    const result = await sockets[5].command({ action: Action.JOIN, code: rooms[0].room!.code });
+    expect((await sockets[5].command(createRoom)).error).toMatch(/rooms/i);
+    const join = { action: Action.JOIN, code: rooms[0].room!.code };
+    expect((await sockets[5].command(join)).error).not.toBe('');
+    const result = await sockets[5].command({ ...join, mode: Mode.TOUCH });
     expect(result.room?.devices).toHaveLength(2);
   } finally { sockets.forEach(s => s.close()); }
 });

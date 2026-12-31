@@ -28,7 +28,6 @@ func closeRoom(group []client) {
 // Each participant has an independent socket and continuously running reader.
 func (w *workload) play(room int, group []client) error {
 	host := &group[0]
-	players := group[:w.players]
 	for i := range group {
 		if err := w.join(&group[i], room, i, host.room.Load().GetCode()); err != nil {
 			return fmt.Errorf("device %d: %w", i+1, err)
@@ -55,7 +54,7 @@ func (w *workload) play(room int, group []client) error {
 	rng := rand.New(rand.NewPCG(1, 2))
 	pulse := time.NewTicker(time.Second / 4)
 	defer pulse.Stop()
-	if err := steerAll(w.ctx, players, rng); err != nil {
+	if err := steerAll(w.ctx, group, rng); err != nil {
 		return err
 	}
 	for {
@@ -70,15 +69,15 @@ func (w *workload) play(room int, group []client) error {
 				return err
 			}
 			// RESET clears the server's held turns before its acknowledgement.
-			for i := range players {
-				players[i].turn = 0
+			for i := range group {
+				group[i].turn = 0
 			}
 			if _, err := host.request(w.ctx, &wire.Command{Action: wire.Action_START}); err != nil {
 				return err
 			}
 			host.rematches.Add(1)
 		case <-pulse.C:
-			if err := steerAll(w.ctx, players, rng); err != nil {
+			if err := steerAll(w.ctx, group, rng); err != nil {
 				return err
 			}
 		}

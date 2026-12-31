@@ -1,4 +1,4 @@
-import { chromium, type Page, type Locator, type CDPSession } from '@playwright/test';
+import { chromium, devices, type Page, type Locator, type CDPSession } from '@playwright/test';
 import jsQR from 'jsqr';
 import { test, expect } from './fixtures';
 import { fromBinary } from '@bufbuild/protobuf';
@@ -9,15 +9,15 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 async function createRoom(page: Page, origin: string) {
   await page.goto(origin);
   await button(page, 'Create room').click();
-  await button(page, 'Create room').click();
   await page.waitForURL(/\/r\/[a-hj-np-z2-9]{6}$/);
   await expect(page.getByLabel('Invite link')).toHaveValue(page.url());
   return page.url();
 }
 
-async function joinRoom(page: Page, invite: string, role: string) {
+async function joinRoom(page: Page, invite: string) {
   await page.goto(invite);
-  await page.getByText(role, { exact: true }).click();
+  await expect(page.getByLabel('Room code')).toHaveValue(invite.slice(-6).toLowerCase());
+  await expect(page.getByText(/^(Keyboard|Touch|Watch)$/)).toHaveCount(0);
   await button(page, 'Join room').click();
   await expect(button(page, 'Leave room')).toBeVisible();
 }
@@ -74,6 +74,26 @@ async function touch(session: CDPSession, type: 'touchStart' | 'touchMove' | 'to
   await session.send('Input.dispatchTouchEvent', { type, touchPoints });
 }
 
+test('entry assigns controls by device, not window size, with no observer option', async ({ origin, page, browser }) => {
+  const phone = await browser.newPage({ ...devices['Pixel 7'], viewport: { width: 960, height: 440 } });
+  const noTouch = await browser.newPage({ ...devices['Pixel 7'], hasTouch: false });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const invite = await createRoom(page, origin);
+    await addPlayer(page, 'Desk', 'a', 's');
+    await expect(button(page, 'Left key for Desk')).toHaveText('A');
+    await joinRoom(phone, invite);
+    await addPlayer(phone, 'Phone');
+    await expect(button(phone, 'Left key for Phone')).toHaveCount(0);
+    await expect(button(phone, 'Add player')).toHaveCount(0);
+    await expect(button(page, 'Start match')).toBeEnabled();
+
+    await noTouch.goto(invite);
+    await expect(noTouch.locator('body')).toContainText('touch input');
+    await expect(button(noTouch, 'Join room')).toHaveCount(0);
+  } finally { await Promise.all([phone.close(), noTouch.close()]); }
+});
+
 test('keyboard slots exist before binding and only complete controls allow a start', async ({ origin, page }) => {
   await createRoom(page, origin);
   const start = button(page, 'Start match');
@@ -115,13 +135,13 @@ test('keyboard slots exist before binding and only complete controls allow a sta
   await expect(start).toBeEnabled();
 });
 
-test('inline names and colors reach a viewer who can take over and remove a player', async ({ origin, page, browser }) => {
+test('inline names and colors reach a guest who can take over and remove a player', async ({ origin, page, browser }) => {
   const invite = await createRoom(page, origin);
   const display = await browser.newPage();
   try {
-    await joinRoom(display, invite.slice(0, -6) + invite.slice(-6).toUpperCase(), 'Watch');
+    await joinRoom(display, invite.slice(0, -6) + invite.slice(-6).toUpperCase());
     await expect(display).toHaveURL(invite);
-    await expect(button(display, 'Add player')).toHaveCount(0);
+    await expect(button(display, 'Add player')).toBeVisible();
     await addPlayer(page, 'Ari', 'a', 's');
     await expect(display.getByText('Ari', { exact: true })).toBeVisible();
     const name = page.getByRole('textbox', { name: 'Name', exact: true });
@@ -153,7 +173,7 @@ test('two browsers finish the same match, carry controls to a rematch and start 
   const invite = await createRoom(page, origin);
   const remote = await browser.newPage();
   try {
-    await joinRoom(remote, invite, 'Keyboard');
+    await joinRoom(remote, invite);
     await Promise.all([addPlayer(page, 'Ari', 'a', 's'), addPlayer(remote, 'Bo', 'j', 'k')]);
     await configure(page);
     await button(page, 'Start match').click();
@@ -190,7 +210,7 @@ test('during a delayed reply the local head turns and the remote head stops at 5
   const invite = await createRoom(page, origin);
   const remote = await browser.newPage();
   try {
-    await joinRoom(remote, invite, 'Keyboard');
+    await joinRoom(remote, invite);
     await addPlayer(page, 'Local', 'a', 's');
     await addPlayer(remote, 'Remote', 'j', 'k');
     await button(page, 'Match settings').click();
@@ -253,10 +273,10 @@ test('a browser without WebGL 2 sees the missing capability before joining', asy
   } finally { await withoutGL.close(); }
 });
 
-test('a keyboard, remote player, viewer and touch phone share the result', async ({ origin, page, browser }) => {
+test('keyboard and touch players share results and eliminated phones can check scores', async ({ origin, page, browser }) => {
   const invite = await createRoom(page, origin);
   const remote = await browser.newPage();
-  const viewer = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+  const secondPhone = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   try {
     await configure(page);
@@ -266,27 +286,32 @@ test('a keyboard, remote player, viewer and touch phone share the result', async
     await expect(remote.getByLabel('Room code')).toHaveValue(invite.slice(-6));
     await button(remote, 'Join room').click();
     await expect(button(remote, 'Leave room')).toBeVisible();
-    await joinRoom(viewer, invite, 'Watch');
-    await phone.goto(await scanInvitation(page));
-    await button(phone, 'Join room').click();
+    await joinRoom(secondPhone, invite);
+    await joinRoom(phone, await scanInvitation(page));
     await addPlayer(page, 'Local', 'a', 's');
     await addPlayer(phone, 'Phone');
     await expect(button(phone, 'Add player')).toHaveCount(0);
     await addPlayer(remote, 'Remote', 'j', 'k');
+    await addPlayer(secondPhone, 'Tablet');
     await button(page, 'Start match').click();
     await expect(phone.getByLabel('Game arena')).toBeVisible();
+    await expect(button(phone, 'Show scores')).toHaveCount(0);
     await button(phone, 'Left').tap();
-    await button(viewer, 'Show scores').tap();
-    await expect(viewer.getByLabel('Scoreboard')).toContainText('Remote');
-    await button(viewer, 'Show arena').tap();
-    await expect(viewer.getByLabel('Game arena')).toBeVisible();
+    const out = await Promise.any([phone, secondPhone].map(async device => {
+      await button(device, 'Show scores').waitFor({ timeout: 12_000 });
+      return device;
+    }));
+    await button(out, 'Show scores').tap();
+    await expect(out.getByLabel('Scoreboard')).toContainText('Remote');
+    await button(out, 'Show arena').tap();
+    await expect(out.getByLabel('Game arena')).toBeVisible();
     await expect(page.getByText('Final standings', { exact: true })).toBeVisible({ timeout: 15_000 });
     const standings = await page.getByRole('list').innerText();
-    for (const device of [phone, remote, viewer]) {
+    for (const device of [phone, remote, secondPhone]) {
       await expect(device.getByText('Final standings', { exact: true })).toBeVisible();
       expect(await device.getByRole('list').innerText()).toBe(standings);
     }
-  } finally { await Promise.all([remote.close(), viewer.close(), phone.close()]); }
+  } finally { await Promise.all([remote.close(), secondPhone.close(), phone.close()]); }
 });
 
 test('a late player joins by match QR and enters next round with existing scores intact', async ({ page, browser, origin }) => {
@@ -300,19 +325,21 @@ test('a late player joins by match QR and enters next round with existing scores
   await button(page, 'Invite to room').click();
   const late = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   try {
-    await joinRoom(late, await scanInvitation(page), 'Touch');
+    await joinRoom(late, await scanInvitation(page));
+    await expect(late.getByLabel('Game arena')).toHaveCount(0);
     await button(page, 'Back to menu').click();
     await button(page, 'Close menu').click();
     await addPlayer(late, 'Cam');
-    await button(late, 'Show arena').click();
-    await expect(late.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    await expect(late.getByText('Paused', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Scoreboard')).toContainText('Next round');
     await button(page, 'Resume').click();
-    await expect(late.getByText(/Joining next round/)).toBeVisible({ timeout: 6500 });
+    await expect(late.getByText('Paused', { exact: true })).toHaveCount(0);
+    await expect(late.getByText('Joining next round')).toBeVisible();
+    await expect(button(late, 'Show arena')).toHaveCount(0);
+    await expect(late.getByLabel('Game arena')).toHaveCount(0);
     await expect(button(late, 'Left')).toHaveCount(0);
-    await button(late, 'Show scores').tap();
-    await expect(late.getByLabel('Scoreboard')).toContainText('Next round');
     await expect(button(late, 'Left')).toBeVisible({ timeout: 19_000 });
+    await expect(late.getByLabel('Game arena')).toBeVisible();
     await expect(late.getByLabel('Scoreboard')).toHaveCount(0);
     await expect(button(late, 'Show scores')).toHaveCount(0);
     const board = page.getByLabel('Scoreboard');
@@ -328,7 +355,7 @@ test('touch steering keeps receiving turns while a finger is down', async ({ pag
   try {
     const cdp = await phone.context().newCDPSession(phone);
     const connected = phone.waitForEvent('websocket');
-    await joinRoom(phone, invite, 'Touch');
+    await joinRoom(phone, invite);
     const socket = await connected;
     await addPlayer(phone, 'Phone');
     await addPlayer(page, 'Keyboard', 'a', 's');
@@ -372,7 +399,7 @@ test('touch sends held, sliding, dual and released input across rotation and pau
     });
   });
   try {
-    await joinRoom(phone, invite, 'Touch');
+    await joinRoom(phone, invite);
     await addPlayer(phone, 'Phone');
     await addPlayer(page, 'Keyboard', 'a', 's');
     await button(page, 'Start match').click();
@@ -383,8 +410,11 @@ test('touch sends held, sliding, dual and released input across rotation and pau
     const a = await center(left, 1), b = await center(right, 1);
     await touch(cdp, 'touchStart', a);
     await expect(left).toHaveAttribute('aria-pressed', 'true');
+    await expect(left).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await touch(cdp, 'touchMove', b);
+    await expect(left).toHaveAttribute('aria-pressed', 'false');
     await expect(right).toHaveAttribute('aria-pressed', 'true');
+    await expect(right).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await touch(cdp, 'touchCancel');
     await expect(right).toHaveAttribute('aria-pressed', 'false');
     await touch(cdp, 'touchStart', a, { ...b, id: 2 });

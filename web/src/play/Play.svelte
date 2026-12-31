@@ -8,19 +8,17 @@
   import MatchMenu from './MatchMenu.svelte';
   import Steering from './Steering.svelte';
 
-  let { room, device, arena, send, steer, mobile, menu = $bindable(false) }: {
+  let { room, device, arena, send, steer, menu = $bindable(false) }: {
     room: RoomState;
     device: number;
     arena: Arena;
     send: Send;
     steer: Steer;
-    mobile: boolean;
     menu: boolean;
   } = $props();
 
   const mode = $derived(room.devices.find(d => d.id === device)?.mode);
   const touch = $derived(mode === Mode.TOUCH);
-  const compact = $derived(mobile || touch);
   const host = $derived(room.host === device);
   const own = $derived(room.players.filter(p => p.device === device));
   const playing = $derived(own.some(p => p.alive));
@@ -29,7 +27,7 @@
   const final = $derived(room.phase === Phase.FINAL);
   const winner = $derived(room.players.find(p => p.id === room.winner));
   const result = $derived(winner ? `${winner.name} wins the round` : room.winner ? 'Round complete' : 'Draw');
-  const eligible = $derived(compact && !playing && !waiting && !final);
+  const eligible = $derived(touch && !playing && !waiting && !final);
   let scores = $state(false);
 
   // Show awarded points immediately, but keep the starting order through result play.
@@ -85,7 +83,7 @@
   </div>
 {/snippet}
 
-<main class={{compact, touch, field: !waiting && !final}}>
+<main class={{touch, field: !waiting && !final}}>
   {#if final || waiting}
     <section class="summary" aria-label={final ? 'Final standings' : 'Waiting for players'}>
       {#if final}
@@ -110,7 +108,7 @@
     {#if touch && own[0]?.alive && !menu && (!room.paused || room.resumeSeconds)}
       {#key room.round}<Steering player={own[0]} {steer} />{/key}
     {/if}
-    {#if !compact}
+    {#if !touch}
       <aside aria-label="Scoreboard">{@render scoreboard()}</aside>
     {:else if eligible}
       {#if scores}
@@ -129,9 +127,9 @@
         </div>
       {/if}
       {#if !playing}
-        <div class="watching">
-          {own.some(p => p.pending) ? 'Joining next round' : own.length ? 'Eliminated' : 'Spectating'}
-          {#if compact}<small>Tap for scores</small>{/if}
+        <div class="eliminated">
+          Eliminated
+          {#if touch}<small>Tap for scores</small>{/if}
         </div>
       {/if}
     {/if}
@@ -170,7 +168,6 @@
     font-variant-numeric: tabular-nums;
   }
   .field { touch-action: none; -webkit-touch-callout: none; }
-  .compact { --size: min(100dvh, 100vw); }
   .touch { --size: min(100dvh, 100vw - 112px); }
   canvas, .replacement, button.toggle { position: absolute; width: var(--size); height: var(--size); touch-action: none; }
   canvas { background: black; }
@@ -195,7 +192,7 @@
   .replacement { display: grid; place-items: center; padding: 0 .75rem; }
   .replacement .board { max-width: 24rem; }
   button.toggle, button.toggle:not(:disabled):hover { background: transparent; padding: 0; border: 0; border-radius: 0; outline-offset: -3px; }
-  .warmup, .pause, .result, .rotation, .watching {
+  .warmup, .pause, .result, .rotation, .eliminated {
     position: absolute; pointer-events: none; text-align: center; background: #0b0c11ec; border-radius: 12px;
   }
   .warmup { color: var(--muted); padding: .5rem 1rem; }
@@ -203,9 +200,9 @@
   .result, .rotation { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; font-weight: 650; }
   .result { top: max(1rem, (100% - var(--size)) / 2 + 1rem); max-width: 90%; overflow-wrap: anywhere; background: black; }
   .result b { font-size: 1.5rem; color: var(--accent); }
-  .watching { bottom: .75rem; padding: .4rem .8rem; font-size: .9rem; }
-  main:not(.compact) .watching { left: .5rem; max-width: calc(var(--rail) - 1rem); }
-  .watching small { margin-left: .5rem; }
+  .eliminated { bottom: .75rem; padding: .4rem .8rem; font-size: .9rem; }
+  main:not(.touch) .eliminated { left: .5rem; max-width: calc(var(--rail) - 1rem); }
+  .eliminated small { margin-left: .5rem; }
   .rotation { display: none; top: .75rem; gap: .5rem; font-size: .9rem; }
   .pause { padding: 1.25rem 2rem; display: grid; gap: .65rem; background: var(--surface); border: 1px solid var(--line); }
   .pause button { pointer-events: auto; }

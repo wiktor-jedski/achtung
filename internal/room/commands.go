@@ -197,10 +197,10 @@ func (r *Room) setup(d *session, cmd *wire.Command) error {
 			right = slot.RightKey
 		}
 	} else {
-		if cmd.Player != 0 || d.Mode == wire.Mode_SPECTATOR || len(r.state.Players) >= maxPlayers {
+		if cmd.Player != 0 || len(r.state.Players) >= maxPlayers {
 			return errors.New("Cannot add a player.")
 		}
-		if d.Mode != wire.Mode_KEYBOARD && r.ownsPlayers(d.Id) {
+		if d.Mode == wire.Mode_TOUCH && r.ownsPlayers(d.Id) {
 			return errors.New("This device already has a player.")
 		}
 	}

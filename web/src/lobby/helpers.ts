@@ -1,14 +1,7 @@
 import { Mode, type Player, type RoomState } from '../wire/arena_pb';
 
 export function modeLabel(mode: Mode): string {
-  switch (mode) {
-    case Mode.KEYBOARD:
-      return 'Keyboard';
-    case Mode.TOUCH:
-      return 'Touch';
-    default:
-      return 'Spectator';
-  }
+  return mode === Mode.TOUCH ? 'Touch' : 'Keyboard';
 }
 
 const KEY_NAMES: Record<string, string> = {

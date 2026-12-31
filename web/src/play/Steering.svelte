@@ -72,8 +72,9 @@
   onpointermove={move} onpointerup={stop} onpointercancel={stop} onlostpointercapture={stop}
   oncontextmenu={event => event.preventDefault()}>
   {#each [1, 2] as side (side)}
-    <button aria-pressed={!!(held & side)} onpointerdown={start} onkeydown={keyboard} onkeyup={keyboard} onblur={clear}>
-      {#if side === 1}<ArrowLeft size={32}/> Left{:else}<ArrowRight size={32}/> Right{/if}
+    <button aria-label={side === 1 ? 'Left' : 'Right'} aria-pressed={!!(held & side)}
+      onpointerdown={start} onkeydown={keyboard} onkeyup={keyboard} onblur={clear}>
+      <span>{#if side === 1}<ArrowLeft size={32}/>{:else}<ArrowRight size={32}/>{/if}</span>
     </button>
   {/each}
 </div>
@@ -81,8 +82,9 @@
 <style>
   div { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr;
     gap: var(--size); touch-action: none; }
-  button { flex-direction: column; border-radius: 0; border: 0; padding: 0; background: transparent;
+  button, button:not(:disabled):hover { border: 0; padding: 0; background: transparent;
     touch-action: none; outline-offset: -4px; transition: none; }
-  button + button { border-left: 1px solid var(--line); }
-  button[aria-pressed=true], button[aria-pressed=true]:not(:disabled):hover { color: black; background: var(--player); }
+  span { display: grid; place-items: center; width: min(60px, 100%); aspect-ratio: 1;
+    border-radius: 50%; border: 3px solid transparent; }
+  button[aria-pressed=true] span { border-color: var(--player); }
 </style>

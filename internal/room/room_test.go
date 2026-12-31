@@ -75,11 +75,10 @@ func (g *table) steer(device, player uint32, left, right bool) {
 func TestOwnersSetUpPlayersAndHostStartsWithNewSettings(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
-	host := g.admit(wire.Mode_SPECTATOR).Device
+	host := g.admit(wire.Mode_KEYBOARD).Device
 	keyboard := g.admit(wire.Mode_KEYBOARD).Device
 	touch := g.admit(wire.Mode_TOUCH)
 	phone := touch.Device
-	g.reject(host, &wire.Command{Action: wire.Action_ADD})
 	g.act(keyboard, wire.Action_ADD)
 	first := g.State().Players[0]
 	if first.Name != "Player 1" || first.Color == 0 || first.LeftKey != "" || first.RightKey != "" {
@@ -150,7 +149,7 @@ func TestStartRequiresEverySlotToHaveControls(t *testing.T) {
 func TestAllMatchSettingsMustBeLegalTogether(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
-	host := g.admit(wire.Mode_SPECTATOR)
+	host := g.admit(wire.Mode_TOUCH)
 	configure := func(s *wire.Settings) *wire.Command { return &wire.Command{Action: wire.Action_CONFIGURE, Settings: s} }
 	// Endpoints and step sizes come from REQ-012, not the advertised metadata.
 	bounds := map[string][3]float64{
@@ -224,11 +223,10 @@ func TestExplicitDepartureEliminatesAllLocalEntrants(t *testing.T) {
 func TestLastDeviceDepartureCannotAwardAPointBetweenSlots(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
-	host := g.admit(wire.Mode_SPECTATOR)
 	keyboard := g.admit(wire.Mode_KEYBOARD)
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyS"})
 	g.send(keyboard.Device, &wire.Command{Action: wire.Action_ADD, LeftKey: "Comma", RightKey: "Period"})
-	g.act(host.Device, wire.Action_START)
+	g.act(keyboard.Device, wire.Action_START)
 	g.act(keyboard.Device, wire.Action_LEAVE)
 	g.Step()
 	if g.State().Phase != wire.Phase_RESULT || g.State().Winner != 0 || len(g.State().Players) != 0 {
@@ -271,27 +269,41 @@ func TestOnlyLiveSessionsCanSteer(t *testing.T) {
 	}
 }
 
+func TestCreateAndJoinRequireAnExplicitDeviceMode(t *testing.T) {
+	t.Parallel()
+	g := newTable(t)
+	for _, mode := range []wire.Mode{0, 3} {
+		if _, err := g.Admit(&wire.Command{Action: wire.Action_CREATE, Mode: mode}, g.now); err == nil {
+			t.Fatalf("created a room with mode %d", mode)
+		}
+	}
+	g.admit(wire.Mode_KEYBOARD)
+	for _, mode := range []wire.Mode{0, 3} {
+		if _, err := g.Admit(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: mode}, g.now); err == nil {
+			t.Fatalf("joined with mode %d", mode)
+		}
+	}
+}
+
 func TestDeviceLimitsAndSessionRevocation(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
-	if _, err := g.Admit(&wire.Command{Action: wire.Action_CREATE, Code: code}, g.now); err == nil {
+	if _, err := g.Admit(&wire.Command{Action: wire.Action_CREATE, Code: code, Mode: wire.Mode_KEYBOARD}, g.now); err == nil {
 		t.Fatal("creator assigned a room code")
 	}
-	host := g.admit(wire.Mode_SPECTATOR)
-	if _, err := g.Admit(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: wire.Mode(3)}, g.now); err == nil {
-		t.Fatal("admitted an unknown device type")
-	}
-	for range 7 {
-		g.admit(wire.Mode_SPECTATOR)
-	}
+	host := g.admit(wire.Mode_KEYBOARD)
 	phone := g.admit(wire.Mode_TOUCH)
-	for range 7 {
+	for range 6 {
 		g.admit(wire.Mode_KEYBOARD)
 	}
-	for _, mode := range []wire.Mode{wire.Mode_SPECTATOR, wire.Mode_TOUCH} {
+	g.Disconnect(phone.Device, g.now)
+	for _, mode := range []wire.Mode{wire.Mode_KEYBOARD, wire.Mode_TOUCH} {
 		if _, err := g.Admit(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: mode}, g.now); err == nil {
 			t.Fatalf("admitted excess %s", mode)
 		}
+	}
+	if _, err := g.recover(phone); err != nil {
+		t.Fatal(err)
 	}
 	g.send(phone.Device, &wire.Command{Action: wire.Action_ADD})
 	g.send(host.Device, &wire.Command{Action: wire.Action_REMOVE, Device: phone.Device})
@@ -320,11 +332,15 @@ func TestHostReservationMigrationAndTransfer(t *testing.T) {
 	t.Parallel()
 	g := newTable(t)
 	host := g.admit(wire.Mode_KEYBOARD)
-	screen := g.admit(wire.Mode_SPECTATOR)
-	g.move(time.Second)
 	first := g.admit(wire.Mode_TOUCH)
 	g.move(time.Second)
+	unassigned := g.admit(wire.Mode_KEYBOARD)
+	g.move(time.Second)
 	second := g.admit(wire.Mode_TOUCH)
+	g.Disconnect(first.Device, g.now)
+	if _, err := g.recover(first); err != nil {
+		t.Fatal(err)
+	}
 	for _, d := range []*wire.Welcome{first, second} {
 		g.send(d.Device, &wire.Command{Action: wire.Action_ADD})
 	}
@@ -344,15 +360,18 @@ func TestHostReservationMigrationAndTransfer(t *testing.T) {
 	if _, err := g.recover(recovered); err == nil {
 		t.Fatal("accepted a token at expiry")
 	}
-	if g.State().Host != first.Device || len(g.State().Players) != 2 {
-		t.Fatal("host did not move to the longest-connected player device")
+	if g.State().Host != unassigned.Device || len(g.State().Players) != 2 {
+		t.Fatal("host did not move to the longest-connected device")
 	}
-	g.send(first.Device, &wire.Command{Action: wire.Action_TRANSFER, Device: second.Device})
-	g.reject(first.Device, &wire.Command{Action: wire.Action_CLOSE})
-	g.act(first.Device, wire.Action_LEAVE)
+	g.send(unassigned.Device, &wire.Command{Action: wire.Action_TRANSFER, Device: second.Device})
+	g.reject(unassigned.Device, &wire.Command{Action: wire.Action_CLOSE})
+	g.act(unassigned.Device, wire.Action_LEAVE)
+	if g.State().Host != second.Device {
+		t.Fatal("the previous host's departure undid the transfer")
+	}
 	g.act(second.Device, wire.Action_LEAVE)
-	if g.State().Host != screen.Device {
-		t.Fatal("connected spectator did not inherit host rights")
+	if g.State().Host != first.Device {
+		t.Fatal("remaining device did not inherit host rights")
 	}
 }
 
@@ -410,21 +429,19 @@ func TestKeyboardBindingsAreLocalAndIndependent(t *testing.T) {
 	}
 }
 
-// Each device has one player. The display hosts but never steers.
 func playing(t *testing.T, target, lead float64) (*table, *wire.Welcome, *wire.Welcome) {
 	t.Helper()
 	g := newTable(t)
-	host := g.admit(wire.Mode_SPECTATOR)
 	a, b := g.admit(wire.Mode_TOUCH), g.admit(wire.Mode_TOUCH)
 	settings := rules.Defaults()
 	settings.Pickups = false
 	settings.Values["target"], settings.Values["lead"] = target, lead
 	settings.Values["warmup"] = 1
-	g.send(host.Device, &wire.Command{Action: wire.Action_CONFIGURE, Settings: settings})
+	g.send(a.Device, &wire.Command{Action: wire.Action_CONFIGURE, Settings: settings})
 	for _, w := range []*wire.Welcome{a, b} {
 		g.send(w.Device, &wire.Command{Action: wire.Action_ADD})
 	}
-	g.act(host.Device, wire.Action_START)
+	g.act(a.Device, wire.Action_START)
 	return g, a, b
 }
 
@@ -514,7 +531,6 @@ func TestReleaseAfterEliminationDoesNotSteerNextRound(t *testing.T) {
 func TestExpiredSurvivorCanWinMatch(t *testing.T) {
 	t.Parallel()
 	g, a, b := playing(t, 1, 1)
-	host := g.State().Host
 	g.ticks(game.Hz)
 	g.Disconnect(a.Device, g.now)
 	g.Disconnect(b.Device, g.now)
@@ -544,7 +560,8 @@ func TestExpiredSurvivorCanWinMatch(t *testing.T) {
 	if points != 1 {
 		t.Fatalf("settled survivor received %d points", points)
 	}
-	g.act(host, wire.Action_RESET)
+	host := g.admit(wire.Mode_KEYBOARD)
+	g.act(host.Device, wire.Action_RESET)
 	if len(g.State().Players) != 0 || g.State().Phase != wire.Phase_LOBBY {
 		t.Fatal("expired entrants retained slots after reset")
 	}
@@ -612,11 +629,11 @@ func TestIncompleteLatePlayerWaitsWhileOtherPlayersContinue(t *testing.T) {
 
 func TestWaitingNeedsTwoConnectedPlayersWithControls(t *testing.T) {
 	t.Parallel()
-	g, a, _ := playing(t, 10, 1)
+	g, _, b := playing(t, 10, 1)
 	keyboard := g.admit(wire.Mode_KEYBOARD).Device
 	g.act(keyboard, wire.Action_ADD)
 	late := g.State().Players[2]
-	g.Disconnect(a.Device, g.now)
+	g.Disconnect(b.Device, g.now)
 	g.result()
 	g.ticks(3 * game.Hz)
 	if g.State().Phase != wire.Phase_WAITING || !late.Pending {
@@ -679,7 +696,7 @@ func TestIdleDeadlines(t *testing.T) {
 			var g *table
 			if phase == "empty" || phase == "lobby" {
 				g = newTable(t)
-				w := g.admit(wire.Mode_SPECTATOR)
+				w := g.admit(wire.Mode_TOUCH)
 				if phase == "empty" {
 					g.Disconnect(w.Device, g.now)
 					g.move(5*time.Minute - time.Nanosecond)
@@ -702,8 +719,8 @@ func TestIdleDeadlines(t *testing.T) {
 				if phase == "standings" {
 					target = 1
 				}
-				var a *wire.Welcome
-				g, a, _ = playing(t, target, 1)
+				var b *wire.Welcome
+				g, _, b = playing(t, target, 1)
 				g.move(time.Hour)
 				if g.Closed() != "" || g.State().IdleSeconds != 0 {
 					t.Fatal("active room was subject to idle expiry")
@@ -712,7 +729,7 @@ func TestIdleDeadlines(t *testing.T) {
 					g.act(g.State().Host, wire.Action_PAUSE)
 				} else {
 					if phase == "waiting" {
-						g.Disconnect(a.Device, g.now)
+						g.Disconnect(b.Device, g.now)
 					}
 					g.result()
 					g.ticks(3 * game.Hz)

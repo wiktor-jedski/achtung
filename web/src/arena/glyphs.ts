@@ -17,7 +17,9 @@ export const glyphs: Partial<Record<Effect, readonly (readonly number[])[]>> = {
   [Effect.FASTER]: [[-5, -4, -1, 0, -5, 4], [1, -4, 5, 0, 1, 4]],
   [Effect.SLOWER]: [[-4, -5, 4, -5, -4, 5, 4, 5, -4, -5]],
   [Effect.GAPS]: [[-6, 0, -5, 0], [-1, 0, 1, 0], [5, 0, 6, 0]],
-  [Effect.CLEAR]: [[-4, -4, 4, 4], [-4, 4, 4, -4]],
+  [Effect.CLEAR]: [
+    [-6, 1, 1, -6, 6, -1, 0, 5, -2, 5, -6, 1], [-3, -2, 2, 3], [0, 5, 5, 5],
+  ],
 };
 
 // Rounded, tabular digits, centered on x and measured down from the top.

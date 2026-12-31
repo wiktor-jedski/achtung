@@ -59,8 +59,6 @@ func (w *workload) join(c *client, room, i int, code string) error {
 	cmd := &wire.Command{Action: wire.Action_JOIN, Code: code, Mode: wire.Mode_KEYBOARD}
 	if i == 0 {
 		cmd.Action = wire.Action_CREATE
-	} else if i >= w.players {
-		cmd.Mode = wire.Mode_SPECTATOR
 	}
 	event, err := c.request(w.ctx, cmd)
 	if err != nil {
@@ -68,9 +66,6 @@ func (w *workload) join(c *client, room, i int, code string) error {
 	}
 	if event.Welcome == nil || c.room.Load().GetCode() == "" {
 		return errors.New("incomplete admission")
-	}
-	if i >= w.players {
-		return nil
 	}
 	_, err = c.request(w.ctx, &wire.Command{
 		Action: wire.Action_ADD, Name: fmt.Sprintf("Load %d", i+1), Color: uint32(i + 1),

@@ -1,87 +1,63 @@
 <script lang="ts">
-  import { ChevronLeft, Eye, Keyboard, LogIn, Plus, Smartphone } from '@lucide/svelte';
-  import { Mode } from './wire/arena_pb';
+  import { ChevronLeft, LogIn, Plus } from '@lucide/svelte';
   import HowToPlay from './HowToPlay.svelte';
 
-  let { mobile, invite, busy, join }: {
-    mobile: boolean; invite: string; busy: boolean;
-    join: (code: string, mode: Mode) => void;
+  let { invite, busy, join }: {
+    invite: string;
+    busy: boolean;
+    join: (code: string) => void;
   } = $props();
-  let screen = $state<'home' | 'create' | 'join'>('home');
-  let code = $state('');
-  let mode = $state<Mode>(Mode.KEYBOARD);
+  let joining = $derived(Boolean(invite));
+  let code = $derived(invite);
   let input = $state<HTMLInputElement>();
-  const roles = [
-    { mode: Mode.KEYBOARD, name: 'Keyboard', icon: Keyboard },
-    { mode: Mode.TOUCH, name: 'Touch', icon: Smartphone },
-    { mode: Mode.SPECTATOR, name: 'Watch', icon: Eye },
-  ];
-  let initialized = false;
-  $effect(() => {
-    if (!initialized && invite) {
-      code = invite;
-      open('join');
-      initialized = true;
-    }
-  });
 
-  function open(next: typeof screen) {
-    screen = next;
-    mode = mobile ? Mode.TOUCH : Mode.KEYBOARD;
-    if (screen === 'join' && !code) requestAnimationFrame(() => input?.focus());
-    if (screen === 'home') history.replaceState(null, '', '/');
+  function openJoin() {
+    joining = true;
+    if (!code) requestAnimationFrame(() => input?.focus());
+  }
+
+  function back() {
+    joining = false;
+    history.replaceState(null, '', '/');
   }
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (busy) return;
-    join(screen === 'join' ? code : '', mode);
+    if (!busy) join(code);
   }
 </script>
 
 <svelte:window onkeydown={e => {
-  if (e.key === 'Escape' && !busy && !(e.target instanceof Element && e.target.closest('dialog'))) open('home');
+  if (joining && e.key === 'Escape' && !busy && !(e.target instanceof Element && e.target.closest('dialog'))) back();
 }} />
 
 <main>
   <img class="trails" src="/trails.svg" alt="" />
   <div class="front">
-    {#if screen === 'home'}
+    {#if !joining}
       <section class="intro">
         <h1>Achtung, <span>der Klon!</span></h1>
         <p>Dodge the trails. Be the last snake moving.</p>
         <div class="actions">
-          <button class="primary" onclick={() => open('create')}><Plus size={21} strokeWidth={2.5}/>Create room</button>
-          <button onclick={() => open('join')}><LogIn size={20}/>Join room</button>
+          <button class="primary" disabled={busy} onclick={() => join('')}>
+            <Plus size={21} strokeWidth={2.5}/>{busy ? 'Connecting…' : 'Create room'}
+          </button>
+          <button disabled={busy} onclick={openJoin}><LogIn size={20}/>Join room</button>
         </div>
       </section>
     {:else}
       <form onsubmit={submit}>
-        <button type="button" class="quiet back" onclick={() => open('home')} disabled={busy}><ChevronLeft size={18}/>Back</button>
-        <h2>{screen === 'create' ? 'Create room' : 'Join room'}</h2>
-        {#if screen === 'join'}
-          <label class="code">Room code
-            <input bind:this={input} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-              placeholder="6 characters" pattern={'[a-hj-np-z2-9]{6}'} title="Use six letters or digits without I, O, 0 or 1."
-              required maxlength="6" value={code} oninput={e => {
-                code = e.currentTarget.value.toLowerCase().replace(/\s/g, '');
-                e.currentTarget.value = code;
-              }} />
-          </label>
-        {/if}
-        <fieldset>
-          <legend>How will you join?</legend>
-          <div class="roles">
-            {#each roles as role (role.mode)}
-              <label class={{ chosen: mode === role.mode }}>
-                <input type="radio" name="mode" value={role.mode} bind:group={mode} />
-                <role.icon size={20} />
-                <strong>{role.name}</strong>
-              </label>
-            {/each}
-          </div>
-        </fieldset>
-        <button class="primary submit" disabled={busy}>{busy ? 'Connecting…' : screen === 'create' ? 'Create room' : 'Join room'}</button>
+        <button type="button" class="quiet back" onclick={back} disabled={busy}><ChevronLeft size={18}/>Back</button>
+        <h2>Join room</h2>
+        <label class="code">Room code
+          <input bind:this={input} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="6 characters" pattern={'[a-hj-np-z2-9]{6}'} title="Use six letters or digits without I, O, 0 or 1."
+            required maxlength="6" value={code} oninput={e => {
+              code = e.currentTarget.value.toLowerCase().replace(/\s/g, '');
+              e.currentTarget.value = code;
+            }} />
+        </label>
+        <button class="primary submit" disabled={busy}>{busy ? 'Connecting…' : 'Join room'}</button>
       </form>
     {/if}
     <footer>
@@ -105,19 +81,9 @@
   form { width: min(100%, 430px); display: grid; gap: 1.4rem; }
   h2 { font-size: clamp(2.4rem,4vw,4rem); margin: 0; line-height: 1; letter-spacing: -.06em; }
   .back { justify-self: start; padding: 0; color: var(--muted); }
-  .code,legend { font-size: .95rem; font-weight: 600; }
-  .code { display: grid; gap: .6rem; }
+  .code { display: grid; gap: .6rem; font-size: .95rem; font-weight: 600; }
   .code input { font: inherit; letter-spacing: .22em; padding: .8rem 1rem; font-size: 1.4rem; }
   .code input::placeholder { font-size: 1rem; letter-spacing: normal; }
-  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-  legend { padding: 0; margin-bottom: .6rem; }
-  .roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
-  .roles label { display: grid; justify-items: center; align-content: center; gap: .35rem; padding: .85rem .35rem; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); cursor: pointer; position: relative; text-align: center; }
-  .roles label.chosen { background: #282414; border-color: var(--accent); color: var(--accent); }
-  .roles label:focus-within { outline: 2px solid white; outline-offset: 2px; }
-  .roles label:hover { border-color: var(--muted); }
-  .roles input { position: absolute; opacity: 0; width: 1px; min-height: 1px; }
-  .roles strong { font-size: .92rem; letter-spacing: -.01em; }
   footer { position: absolute; bottom: max(1.6rem, env(safe-area-inset-bottom)); display: flex; gap: 1.5rem; align-items: center; color: var(--muted); font-size: .9rem; }
   footer a { text-decoration: none; color: inherit; }
   footer a:hover { color: white; }
@@ -136,9 +102,6 @@
     h1 { font-size: min(19vw, 12svh, 6.7rem); }
     .actions { gap: .6rem; }
     .actions button { flex: 1; font-size: .95rem; padding-inline: .5rem; }
-    .roles { gap: .5rem; }
-    .roles label { padding: .8rem .3rem; }
-    .roles strong { font-size: .88rem; }
     footer { left: 6vw; bottom: max(1rem, env(safe-area-inset-bottom)); }
   }
   @media (max-height: 550px) and (orientation: landscape) {

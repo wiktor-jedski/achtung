@@ -145,7 +145,7 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 	}
 	mixed := strings.ToUpper(host.code[:3]) + host.code[3:]
 	guest := connect()
-	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: mixed})
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: mixed, Mode: wire.Mode_TOUCH})
 	if guest.code != host.code {
 		t.Fatal("join changed the room code")
 	}
@@ -154,8 +154,8 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 	recovered := connect()
 	recovery := &wire.Command{Action: wire.Action_RECOVER, Code: mixed, Token: host.token}
 	state := recovered.accept(recovery).Room
-	if state.Code != host.code || state.Host != host.device || recovered.device != host.device || len(state.Players) != 2 {
-		t.Fatal("recovery lost room, host or players")
+	if state.Code != host.code || state.Host != host.device || recovered.device != host.device || state.Devices[0].Mode != wire.Mode_KEYBOARD || len(state.Players) != 2 {
+		t.Fatal("recovery lost room, host, device mode or players")
 	}
 	p := state.Players[0]
 	if p.Name != first.Name || p.Color != first.Color || p.LeftKey != "KeyA" || p.RightKey != "KeyB" || state.Players[1].LeftKey != "KeyC" {
@@ -174,8 +174,8 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 	if err := e.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, viewer := range []*client{guest, unassigned} {
-		end := viewer.until(func(e *wire.Event) bool { return e.Closed != "" })
+	for _, c := range []*client{guest, unassigned} {
+		end := c.until(func(e *wire.Event) bool { return e.Closed != "" })
 		if !strings.Contains(end.Closed, "Reload") {
 			t.Fatal("shutdown did not offer reload")
 		}
@@ -184,17 +184,22 @@ func TestDeviceRecoveryRevocationAndShutdown(t *testing.T) {
 
 func TestAdmissionRejectsMalformedCodesAndReservedValues(t *testing.T) {
 	t.Parallel()
-	e := serve(t, server.Defaults())
+	cfg := server.Defaults()
+	cfg.RoomsPerIP = 1 // Invalid modes must not spend the creation allowance.
+	e := serve(t, cfg)
 	host := dial(t, e.public.URL, nil)
+	host.reject(&wire.Command{Action: wire.Action_CREATE})
 	host.reject(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode(3)})
 	host.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_TOUCH})
-	host.reject(&wire.Command{Action: wire.Action(4), Mode: wire.Mode_KEYBOARD})
 	guest := dial(t, e.public.URL, nil)
+	guest.reject(&wire.Command{Action: wire.Action_JOIN, Code: host.code})
+	guest.reject(&wire.Command{Action: wire.Action_JOIN, Code: host.code, Mode: wire.Mode(-1)})
 	for _, code := range []string{"", host.code[:5], host.code + "2", " " + host.code, host.code + "\n", "abcdi2", "abcdO2", "abcdK2", "abcdſ2"} {
-		guest.reject(&wire.Command{Action: wire.Action_JOIN, Code: code})
+		guest.reject(&wire.Command{Action: wire.Action_JOIN, Code: code, Mode: wire.Mode_KEYBOARD})
 	}
-	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: strings.ToUpper(host.code)})
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: strings.ToUpper(host.code), Mode: wire.Mode_KEYBOARD})
 	recovered := dial(t, e.public.URL, nil)
+	recovered.reject(&wire.Command{Action: wire.Action(4), Mode: wire.Mode_KEYBOARD})
 	recovered.reject(&wire.Command{Action: wire.Action_RECOVER, Code: host.code + " ", Token: guest.token})
 	recovered.accept(&wire.Command{Action: wire.Action_RECOVER, Code: strings.ToUpper(host.code), Token: guest.token})
 	if recovered.device != guest.device || recovered.code != host.code {
@@ -265,9 +270,9 @@ func TestTransportAdmissionAndTrafficLimits(t *testing.T) {
 		}
 	}
 	a.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_TOUCH})
-	b.reject(&wire.Command{Action: wire.Action_CREATE})
-	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: "BAD"})
-	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: a.code})
+	b.reject(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_TOUCH})
+	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: "BAD", Mode: wire.Mode_TOUCH})
+	b.reject(&wire.Command{Action: wire.Action_JOIN, Code: a.code, Mode: wire.Mode_TOUCH})
 	independent := dial(t, e.public.URL, http.Header{"X-Forwarded-For": {"192.0.2.2"}})
 	independent.accept(&wire.Command{Action: wire.Action_JOIN, Code: a.code, Mode: wire.Mode_TOUCH})
 	a.accept(&wire.Command{Action: wire.Action_ADD})
@@ -318,7 +323,18 @@ func TestRejectMalformedAndOversizedMessages(t *testing.T) {
 	}
 }
 
-func TestPhoneAndSpectatorReceiveSnapshotsAndDeltas(t *testing.T) {
+// The SYNC reply follows all earlier broadcasts on this socket.
+func (c *client) syncSetup() *wire.RoomState {
+	c.t.Helper()
+	c.send(&wire.Command{Action: wire.Action_SYNC})
+	e := c.until(func(e *wire.Event) bool { return e.Frame != nil || e.Seq == c.seq })
+	if e.Frame != nil || e.Room == nil {
+		c.t.Fatalf("device %d expected only room state during setup: %v", c.device, e)
+	}
+	return e.Room
+}
+
+func TestOnlyEntrantsReceiveSnapshotsAndDeltas(t *testing.T) {
 	t.Parallel()
 	cfg := server.Defaults()
 	cfg.Seed = 367
@@ -334,18 +350,20 @@ func TestPhoneAndSpectatorReceiveSnapshotsAndDeltas(t *testing.T) {
 	phone.accept(&wire.Command{Action: wire.Action_CONFIGURE, Settings: settings})
 	phone.accept(&wire.Command{Action: wire.Action_START})
 	keyboard.until(func(e *wire.Event) bool { return len(e.GetFrame().GetTrails()) > 0 })
-	viewer := dial(t, e.public.URL, nil)
-	viewer.accept(&wire.Command{Action: wire.Action_JOIN, Code: phone.code})
-	phone.accept(&wire.Command{Action: wire.Action_SYNC})
-	for _, c := range []*client{phone, viewer} {
+	guest := dial(t, e.public.URL, nil)
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: phone.code, Mode: wire.Mode_TOUCH})
+	for _, c := range []*client{phone, keyboard} {
+		c.accept(&wire.Command{Action: wire.Action_SYNC})
 		first := c.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
 		next := c.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
 		if !first.Replace || len(first.Trails) == 0 || next.Replace || next.Tick != first.Tick+2 || len(next.Trails) > 8 {
 			t.Fatalf("device %d: invalid snapshot or delta: %d then %d", c.device, first.Tick, next.Tick)
 		}
 	}
+	guest.syncSetup()
+	guest.accept(&wire.Command{Action: wire.Action_ADD})
 	phone.accept(&wire.Command{Action: wire.Action_PAUSE})
-	for _, c := range []*client{phone, viewer} {
+	for _, c := range []*client{phone, keyboard} {
 		if !c.accept(&wire.Command{Action: wire.Action_SYNC}).Room.Paused {
 			t.Fatal("missing pause")
 		}
@@ -353,5 +371,16 @@ func TestPhoneAndSpectatorReceiveSnapshotsAndDeltas(t *testing.T) {
 		if !frozen.Replace || len(frozen.Trails) == 0 {
 			t.Fatalf("device %d: incomplete paused snapshot", c.device)
 		}
+	}
+	if state := guest.syncSetup(); !state.Paused || !state.Players[2].Pending {
+		t.Fatal("late player did not stay in setup")
+	}
+	recovered := dial(t, e.public.URL, nil)
+	recovered.accept(&wire.Command{Action: wire.Action_RECOVER, Code: guest.code, Token: guest.token})
+	recovered.syncSetup()
+	phone.accept(&wire.Command{Action: wire.Action_RESTART})
+	first := recovered.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame
+	if !first.Replace || first.Round != 2 || len(first.Snakes) != 3 {
+		t.Fatal("late player did not enter with a full snapshot of the next round")
 	}
 }

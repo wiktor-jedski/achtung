@@ -45,7 +45,7 @@ func (l *link) Write(b []byte) (int, error) {
 	return l.Conn.Write(b)
 }
 
-func TestStalledViewerRecoversWithoutStoppingOtherDevices(t *testing.T) {
+func TestStalledEntrantRecoversWithoutStoppingOtherDevices(t *testing.T) {
 	t.Parallel()
 	s := server.New(server.Defaults())
 	h := httptest.NewUnstartedServer(s.Handler(os.DirFS("../../dist")))
@@ -65,17 +65,18 @@ func TestStalledViewerRecoversWithoutStoppingOtherDevices(t *testing.T) {
 	fast := dial(t, h.URL, nil)
 	fast.accept(&wire.Command{Action: wire.Action_CREATE, Mode: wire.Mode_KEYBOARD})
 	slow := dial(t, h.URL, nil)
-	slow.accept(&wire.Command{Action: wire.Action_JOIN, Code: fast.code})
-	for _, keys := range [][2]string{{"KeyA", "KeyD"}, {"KeyJ", "KeyL"}} {
-		fast.accept(&wire.Command{Action: wire.Action_ADD, LeftKey: keys[0], RightKey: keys[1]})
-	}
+	slow.accept(&wire.Command{Action: wire.Action_JOIN, Code: fast.code, Mode: wire.Mode_TOUCH})
+	fast.accept(&wire.Command{Action: wire.Action_ADD, LeftKey: "KeyA", RightKey: "KeyD"})
+	slow.accept(&wire.Command{Action: wire.Action_ADD})
+	guest := dial(t, h.URL, nil)
+	guest.accept(&wire.Command{Action: wire.Action_JOIN, Code: fast.code, Mode: wire.Mode_KEYBOARD})
 	fast.accept(&wire.Command{Action: wire.Action_START})
 	slow.until(func(e *wire.Event) bool { return e.Frame != nil })
 	netw.stall.Store(true)
 	select {
 	case <-netw.waiting:
 	case <-time.After(2 * time.Second):
-		t.Fatal("no spectator frames")
+		t.Fatal("no frames for stalled entrant")
 	}
 	start := fast.until(func(e *wire.Event) bool { return e.Frame != nil }).Frame.Tick
 	fast.until(func(e *wire.Event) bool { return e.Frame.GetTick() >= start+12 })
@@ -88,4 +89,5 @@ func TestStalledViewerRecoversWithoutStoppingOtherDevices(t *testing.T) {
 	if next.Tick != full.Tick+2 || next.Replace {
 		t.Fatal("missing incremental update after recovery")
 	}
+	guest.syncSetup()
 }

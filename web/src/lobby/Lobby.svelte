@@ -10,20 +10,18 @@
   import Settings from './Settings.svelte';
   import { needsKeys } from './helpers';
 
-  let { room, device, rules, send, watch }: {
+  let { room, device, rules, send }: {
     room: RoomState;
     device: number;
     rules: Rule[];
     send: Send;
-    watch: () => void;
   } = $props();
 
   const host = $derived(room.host === device);
   const lobby = $derived(room.phase === Phase.LOBBY);
   const mode = $derived(room.devices.find(d => d.id === device)!.mode);
   const local = $derived(room.players.find(p => p.device === device));
-  const canAdd = $derived(mode !== Mode.SPECTATOR && room.players.length < 8 &&
-    (!local || (lobby && mode === Mode.KEYBOARD)));
+  const canAdd = $derived(room.players.length < 8 && (!local || (lobby && mode === Mode.KEYBOARD)));
   const canStart = $derived(!room.players.some(p => needsKeys(p, room)) &&
     room.players.filter(p => room.devices.some(d => d.id === p.device && d.connected)).length >= 2);
   let page = $state<'room' | 'devices' | 'settings'>('room');
@@ -75,7 +73,9 @@
             <Play size={16} fill="currentColor"/> Start match
           </button>
         {:else if !lobby && local && !needsKeys(local, room)}
-          <button class="primary start" onclick={watch}>Show arena</button>
+          <p role="status">Joining next round</p>
+        {:else if !local && !canAdd}
+          <p role="status">Room is full</p>
         {/if}
         <div class="heading">
           <h2>Players <span>{room.players.length}/8</span></h2>

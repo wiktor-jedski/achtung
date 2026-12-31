@@ -56,8 +56,8 @@ Each row is an independent work area, not a task or sequence number.
 | Effects | Placement, targets, timers | Replay covers all 20 variants |
 | Rooms | Roster, host, phases | Timed recovery and scoring pass |
 | Transport | Sessions, sockets, limits | Invalid commands cannot change play |
-| State delivery | Queues, snapshots, deltas | A stalled viewer recovers |
-| Lobby | Join, QR, roles, settings | Two devices join the same room |
+| State delivery | Queues, snapshots, deltas | A stalled player recovers |
+| Lobby | Join, QR, settings | Two devices join the same room |
 | Controls | Key binding, touch zones | Independent inputs reach the server |
 | Arena | WebGL, palette, scores | Replay meets display and color checks |
 | Prediction | Local and remote poses | Delayed updates reconcile correctly |
@@ -77,7 +77,7 @@ Do not wait for unrelated P2 areas to start integration.
 Exit criteria:
 
 - Two Chromium sessions join, steer, score, finish and start a rematch.
-- Keyboard and touch players, a remote player and a viewer share a match.
+- Local and remote players share a match with keyboard and touch controls.
 - A reconnect, host loss, late join and pause preserve the agreed game state.
 - Integration tests cover match rules, settings and all P2 exit evidence.
 - The production image serves the embedded client and WebSocket endpoint.

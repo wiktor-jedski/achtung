@@ -4,11 +4,11 @@ Players steer snakes in a shared arena. The last survivor wins the round.
 
 ## Room participants
 
-**Room**: A group of players and spectators that can share several matches.
+**Room**: A group of players that can share several matches.
 
 _Avoid_: Match, lobby
 
-**Device**: A computer, phone or tablet used to play or watch a match.
+**Device**: A computer, phone or tablet used to play a match.
 
 _Avoid_: Player
 
@@ -19,10 +19,6 @@ _Avoid_: Device, snake
 **Host**: The participant who controls the room and its settings.
 
 _Avoid_: Server
-
-**Spectator**: A participant who watches without controlling a snake.
-
-_Avoid_: Eliminated player
 
 ## Play
 

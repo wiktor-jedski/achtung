@@ -27,7 +27,7 @@ enum Action {
 }
 
 enum Mode {
-  SPECTATOR = 0;
+  UNSPECIFIED = 0;
   KEYBOARD = 1;
   TOUCH = 2;
   reserved 3;

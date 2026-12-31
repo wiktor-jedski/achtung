@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// A packet's bytes are immutable and can be shared by all viewers.
+// A packet's bytes are immutable and can be shared by all devices.
 type packet struct {
 	data                      []byte
 	arena, recovery, terminal bool

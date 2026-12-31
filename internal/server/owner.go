@@ -22,24 +22,25 @@ type participant struct {
 	steering, lobby window
 	strikes         int
 	needsFrame      bool
+	eligible        bool
 }
 
 type owner struct {
 	*Server
-	code                string
-	slot                int
-	requests            chan request
-	done                chan struct{}
-	room                *room.Room
-	devices             map[uint32]*participant
-	revision            uint64
-	players, spectators int
-	phase               wire.Phase
-	round               uint32
-	ticks               prometheus.Observer
-	last                time.Time
-	fraction            int64
-	odd                 bool
+	code     string
+	slot     int
+	requests chan request
+	done     chan struct{}
+	room     *room.Room
+	devices  map[uint32]*participant
+	revision uint64
+	players  int
+	phase    wire.Phase
+	round    uint32
+	ticks    prometheus.Observer
+	last     time.Time
+	fraction int64
+	odd      bool
 }
 
 func newOwner(s *Server, code string, slot int, seed uint64) *owner {
@@ -195,7 +196,7 @@ func (o *owner) handle(req request, now time.Time) {
 }
 
 func (o *owner) snapshotIfFrozen(d *participant) {
-	if d.peer == nil || o.room.Running() {
+	if !d.eligible || o.room.Running() {
 		return
 	}
 	if frame := o.room.Frame(true); frame != nil {
@@ -215,15 +216,17 @@ func (o *owner) publish() {
 		o.odd = false
 	}
 	o.phase, o.round = state.Phase, state.Round
-	viewers := 0
-	for _, device := range state.Devices {
-		if device.Mode == wire.Mode_SPECTATOR && device.Connected {
-			viewers++
+	o.metrics.players.Add(float64(len(state.Players) - o.players))
+	o.players = len(state.Players)
+	// Cache eligibility on room changes. Eliminated players remain entrants.
+	for _, d := range o.devices {
+		d.eligible = false
+	}
+	for _, p := range state.Players {
+		if d := o.devices[p.Device]; d != nil && !p.Pending {
+			d.eligible = true
 		}
 	}
-	o.metrics.players.Add(float64(len(state.Players) - o.players))
-	o.metrics.spectators.Add(float64(viewers - o.spectators))
-	o.players, o.spectators = len(state.Players), viewers
 	msg := packet{data: encode(&wire.Event{Room: state})}
 	for id, d := range o.devices {
 		var current *wire.Device
@@ -247,8 +250,8 @@ func (o *owner) publish() {
 			d.peer.cancel()
 			continue
 		}
-		if d.needsFrame {
-			o.snapshotIfFrozen(d)
+		if !d.eligible {
+			d.needsFrame = true
 		}
 	}
 }
@@ -266,7 +269,7 @@ func (o *owner) broadcastFrame() {
 		return full
 	}
 	for _, d := range o.devices {
-		if d.peer == nil {
+		if d.peer == nil || !d.eligible {
 			continue
 		}
 		var data []byte

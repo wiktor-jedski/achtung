@@ -6,14 +6,12 @@
   import Play from './play/Play.svelte';
   import { Arena } from './arena/arena';
   import { Client } from './client';
-  import { needsKeys } from './lobby/helpers';
+  import { mobile } from './capabilities';
   import { Action, Phase, Mode, type RoomState, type Rule } from './wire/arena_pb';
 
-  const mobileQuery = matchMedia('(pointer: coarse)');
   const code = /^\/r\/([^/]+)\/?$/.exec(location.pathname)?.[1]?.toLowerCase() ?? '';
   const arena = new Arena();
   const held = new Set<string>();
-  let mobile = $state(mobileQuery.matches);
   let room = $state.raw<RoomState>();
   let rules = $state.raw<Rule[]>([]);
   let device = $state(0);
@@ -21,15 +19,12 @@
   let error = $state('');
   let reload = $state(false);
   let menu = $state(false);
-  let watching = $state(0);
   let invite = $state(code);
   let errorTimer: number;
   const local = $derived(room?.players.filter(p => p.device === device) ?? []);
   const mode = $derived(room?.devices.find(d => d.id === device)?.mode);
   const setup = $derived(room && (room.phase === Phase.LOBBY ||
-    (mode !== Mode.SPECTATOR && room.phase !== Phase.FINAL &&
-      (!local.length || needsKeys(local[0], room) ||
-        (local[0].pending && local[0].id !== watching)))));
+    (room.phase !== Phase.FINAL && !local.some(p => !p.pending))));
 
   function showError(reason: string) {
     clearTimeout(errorTimer);
@@ -63,7 +58,6 @@
       room = undefined;
       device = 0;
       menu = false;
-      watching = 0;
       arena.clear();
       reload = /reload|restarting/i.test(reason);
       showError(reason);
@@ -93,11 +87,8 @@
   $effect(() => { if (menu || setup) release(); });
 
   onMount(() => {
-    const changed = () => { mobile = mobileQuery.matches; };
-    mobileQuery.addEventListener('change', changed);
     if (code) client.recover(code);
     return () => {
-      mobileQuery.removeEventListener('change', changed);
       client.stop();
       arena.clear();
       clearTimeout(errorTimer);
@@ -109,11 +100,11 @@
 <svelte:document onvisibilitychange={() => { if (document.hidden) release(); }} />
 
 {#if room && setup}
-  <Lobby {room} {device} {rules} send={client.send} watch={() => { watching = local[0].id; }} />
+  <Lobby {room} {device} {rules} send={client.send} />
 {:else if room}
-  <Play {room} {device} {arena} {mobile} send={client.send} steer={client.steer} bind:menu />
+  <Play {room} {device} {arena} send={client.send} steer={client.steer} bind:menu />
 {:else}
-  <Home {mobile} {invite} busy={status !== 'offline'} join={(code, mode) => client.join(code, mode)} />
+  <Home {invite} busy={status !== 'offline'} join={code => client.join(code, mobile ? Mode.TOUCH : Mode.KEYBOARD)} />
 {/if}
 
 {#if status === 'recovering'}

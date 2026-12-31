@@ -125,7 +125,6 @@ func (s *Server) retire(o *owner) {
 	s.mu.Unlock()
 	s.metrics.rooms.Dec()
 	s.metrics.players.Sub(float64(o.players))
-	s.metrics.spectators.Sub(float64(o.spectators))
 	s.work.Done()
 }
 
@@ -189,6 +188,14 @@ func (p *peer) write(ctx context.Context, conn *websocket.Conn, stop <-chan stru
 	}
 }
 
+func validAdmission(cmd *wire.Command) bool {
+	if cmd.Action == wire.Action_RECOVER {
+		return cmd.Mode == 0
+	}
+	return (cmd.Action == wire.Action_JOIN || cmd.Action == wire.Action_CREATE && cmd.Code == "") &&
+		cmd.Token == "" && (cmd.Mode == wire.Mode_KEYBOARD || cmd.Mode == wire.Mode_TOUCH)
+}
+
 func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	if origin := r.Header.Get("Origin"); origin != "" && s.config.Origin != "" && origin != s.config.Origin {
 		http.Error(w, "Origin rejected", http.StatusForbidden)
@@ -249,9 +256,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 			strikes++
 		} else if o == nil {
 			last = cmd.Seq
-			if cmd.Action > wire.Action_RECOVER || cmd.Mode < wire.Mode_SPECTATOR || cmd.Mode > wire.Mode_TOUCH ||
-				cmd.Action == wire.Action_CREATE && cmd.Code != "" || cmd.Action != wire.Action_RECOVER && cmd.Token != "" ||
-				!lobby.allow(time.Now(), time.Second, s.config.Actions) {
+			if !validAdmission(cmd) || !lobby.allow(time.Now(), time.Second, s.config.Actions) {
 				p.reject(cmd.Seq, "admission", "Create or join a room first.")
 				strikes++
 			} else {

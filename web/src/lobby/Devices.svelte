@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft, Crown, WifiOff } from '@lucide/svelte';
-  import { Action, Mode, type RoomState } from '../wire/arena_pb';
+  import { Action, type RoomState } from '../wire/arena_pb';
   import type { Send } from '../client';
   import { modeLabel } from './helpers';
 
@@ -10,13 +10,11 @@
     send: Send;
     close: () => void;
   } = $props();
-  const spectators = $derived(room.devices.filter(d => d.mode === Mode.SPECTATOR).length);
 </script>
 
 <header>
   <button class="quiet" onclick={close}><ArrowLeft size={17} /> Back to room</button>
   <h2>Devices</h2>
-  <span>{spectators} of 8 spectators</span>
 </header>
 <ul>
   {#each room.devices as participant (participant.id)}

@@ -6,7 +6,7 @@ The [requirements](requirements.md) define game rules and acceptance checks.
 
 ```mermaid
 flowchart LR
-    View[Keyboard, touch or watch] <-->|WSS| Edge[Caddy]
+    View[Keyboard or touch] <-->|WSS| Edge[Caddy]
     Edge <--> Socket[Device protocol]
     Socket --> Room[Room owner]
     Room <-->|Steps and events| Game[Game engine]
@@ -31,7 +31,7 @@ flowchart LR
 - Bind input to local player slots, not to the device as a single player.
 - Map physical keys and touch zones to the same pair of steering states.
 - Send changes immediately. Clear holds on blur, cancellation and pause.
-- Default to keyboard or touch by device. Offer Watch as a separate choice.
+- Select keyboard or touch from browser metadata. Do not offer a role menu.
 - Add a slot before key capture. Send edits only for the fields that change.
 
 **Check:** two keyboard players and a phone steer independently in one room.
@@ -55,7 +55,7 @@ flowchart LR
 - Rebuild trails on snapshot replacement. Draw heads and rings separately.
 - Keep presentation out of hit tests. Use visual feedback only.
 
-**Check:** resize during play and compare the result with a fresh spectator.
+**Check:** resize during play and compare with a reconnected player.
 
 ## ARCH-003 — Device protocol
 
@@ -145,11 +145,12 @@ flowchart LR
 - Identify the round, tick and last accepted input. Ignore stale deltas.
 - Snapshot: phase, scores, poses, trails, effects, pickups and timers.
 - Use bounded send queues. Replace stale deltas with a current snapshot.
-- Send arena updates to every device. Disconnect if recovery fails.
+- Send arena updates only to devices with a player in the current round.
+- Disconnect if recovery fails.
 - Reapply pending local input to confirmed poses. Limit remote projection.
 - Never predict permanent changes.
 
-**Check:** block one receiver, recover it and compare with a live viewer.
+**Check:** stall one player, recover and compare with the other players.
 
 ## ARCH-007 — Build and promotion
 
@@ -197,7 +198,7 @@ flowchart LR
 - Configure readiness and liveness probes. Keep probes and `/metrics` private.
 - Recreate on deployment. Notify devices, close sockets and prompt reload.
 - Use Go log/slog and the Go Prometheus client. Keep Grafana in infra-vps.
-- Monitor rooms, players, spectators, rounds, RTT, traffic, errors and memory.
+- Monitor rooms, players, rounds, RTT, traffic, errors and memory.
 - Track CPU, GC, tick cost, missed deadlines and lost simulation time.
 
 **Check:** a rollout removes old rooms without exposing internal endpoints.

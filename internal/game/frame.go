@@ -3,7 +3,7 @@ package game
 import "github.com/wiktor-jedski/achtung/internal/wire"
 
 // Frame returns immutable geometry. Only a delta read consumes the shared cursor;
-// a recovering viewer must not take segments away from the rest of the room.
+// a reconnecting player must not take segments away from the rest of the room.
 func (r *Round) Frame(full bool) *wire.Frame {
 	trails := r.field.segments()
 	f := &wire.Frame{Tick: r.tick, Open: r.open, Replace: full || r.replace, Trails: trails}

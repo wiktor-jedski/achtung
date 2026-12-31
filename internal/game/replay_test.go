@@ -137,7 +137,7 @@ func TestReplaySnapshotDoesNotConsumeDeltas(t *testing.T) {
 		for range game.Hz / 4 {
 			r.Step(nil)
 		}
-		// A recovering viewer asks for a full snapshot before the broadcast.
+		// A reconnecting player requests a snapshot before the broadcast.
 		full := r.Frame(true)
 		delta := r.Frame(false)
 		if !full.Replace || delta.Replace || len(delta.Snakes) != 1 || full.Tick != r.Tick() {

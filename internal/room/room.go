@@ -15,7 +15,6 @@ import (
 
 const (
 	maxPlayers     = 8
-	maxSpectators  = 8
 	recoveryWindow = 30 * time.Second
 	emptyLimit     = 5 * time.Minute
 	idleLimit      = 15 * time.Minute
@@ -57,20 +56,10 @@ func (r *Room) Revision() uint64       { return r.revision }
 func (r *Room) Closed() string         { return r.closed }
 
 func (r *Room) checkMode(mode wire.Mode) error {
-	if mode < wire.Mode_SPECTATOR || mode > wire.Mode_TOUCH {
+	if mode != wire.Mode_KEYBOARD && mode != wire.Mode_TOUCH {
 		return errors.New("Choose a device type.")
 	}
-	spectators := mode == wire.Mode_SPECTATOR
-	count := 0
-	for _, d := range r.state.Devices {
-		if (d.Mode == wire.Mode_SPECTATOR) == spectators {
-			count++
-		}
-	}
-	if spectators && count >= maxSpectators {
-		return errors.New("The room already has eight spectators.")
-	}
-	if !spectators && count >= maxPlayers {
+	if len(r.state.Devices) >= maxPlayers {
 		return errors.New("The room already has eight player devices.")
 	}
 	return nil
@@ -139,8 +128,7 @@ func (r *Room) chooseHost() uint32 {
 			continue
 		}
 		d := r.sessions[pub.Id]
-		if best == nil || (best.Mode == wire.Mode_SPECTATOR && d.Mode != wire.Mode_SPECTATOR) ||
-			((best.Mode == wire.Mode_SPECTATOR) == (d.Mode == wire.Mode_SPECTATOR) && d.connectedAt.Before(best.connectedAt)) {
+		if best == nil || d.connectedAt.Before(best.connectedAt) {
 			best = d
 		}
 	}
