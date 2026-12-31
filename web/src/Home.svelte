@@ -38,7 +38,6 @@
     {#if !joining}
       <section class="intro">
         <h1>Achtung, <span>der Klon!</span></h1>
-        <p>Dodge the trails. Be the last snake moving.</p>
         <div class="actions">
           <button class="primary" disabled={busy} onclick={() => join('')}>
             <Plus size={21} strokeWidth={2.5}/>{busy ? 'Connecting…' : 'Create room'}
@@ -74,7 +73,6 @@
   .trails { position: absolute; top: 0; right: 0; width: 48%; height: 100%; pointer-events: none; z-index: -1; }
   h1 { font-size: clamp(4.5rem, 10vw, 13rem); font-weight: 820; line-height: .94; letter-spacing: -.06em; margin: 0 0 .28em -.05em; }
   h1 span { display: block; }
-  .intro p { color: #d3d4dc; font-size: clamp(1rem, 1.48vw, 1.45rem); letter-spacing: -.02em; text-wrap: balance; }
   .actions { display: flex; gap: .75rem; margin-top: 2rem; flex-wrap: wrap; }
   .actions button,.submit { min-height: 3.5rem; padding: 0 1.5rem; font-size: 1.05rem; }
   .actions button:not(.primary) { background: transparent; border-color: #666873; }
