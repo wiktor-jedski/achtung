@@ -44,6 +44,8 @@ _Avoid_: Disconnection
 
 **Reconnection window**: The 30 seconds available to reclaim control.
 
+A disconnected player's snake spawns in any round that starts in this window.
+
 _Avoid_: Time until elimination
 
 **Win eligibility**: A player's right to win the round and match.
